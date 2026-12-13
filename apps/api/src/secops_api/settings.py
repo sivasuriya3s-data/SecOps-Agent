@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     opa_url: str = "http://localhost:8181"
     cors_origins: str = "http://localhost:3001"
     otlp_endpoint: str | None = None
+    rate_limit_rps: float = 20.0
+    rate_limit_burst: int = 60
+    neo4j_url: str | None = None
+    neo4j_password: str | None = None
+    nats_url: str | None = None
     openbao_addr: str | None = None
     openbao_token: str | None = None
 

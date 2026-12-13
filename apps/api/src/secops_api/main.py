@@ -54,10 +54,15 @@ def _wire_services(app: FastAPI) -> None:
     from .connectors.ticketing import FakeTicketing
     from .control.orchestrator import Orchestrator
     from .control.policy import OpaHttp
-    from .graph.store import InMemoryGraph, import_cmdb
+    from .graph.store import GraphStore, InMemoryGraph, import_cmdb
     from .response.actions import Executor, FakeEnvironment
 
-    g = InMemoryGraph()
+    st = get_settings()
+    g: GraphStore = InMemoryGraph()
+    if st.neo4j_url:
+        from .graph.store import Neo4jGraph
+
+        g = Neo4jGraph(st.neo4j_url, "neo4j", st.neo4j_password or "")
     if (csv := os.environ.get("SECOPS_CMDB_CSV")) and (
         tenant := os.environ.get("SECOPS_DEMO_TENANT")
     ):
@@ -68,6 +73,7 @@ def _wire_services(app: FastAPI) -> None:
     )
     app.state.siem = FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}])
     app.state.tickets = FakeTicketing()
+    app.state.nats_url = st.nats_url
 
 
 def create_app() -> FastAPI:

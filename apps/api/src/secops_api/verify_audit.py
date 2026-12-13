@@ -1,0 +1,40 @@
+"""Verify every tenant's audit hash chain. Usage: python -m secops_api.verify_audit <admin-db-url>
+Needs a role that can read all tenants (the app role is RLS-scoped, so it cannot)."""
+
+import hashlib
+import json
+import sys
+
+from sqlalchemy import create_engine, text
+
+GENESIS = "0" * 64
+
+
+def verify(url: str) -> tuple[int, list[str]]:
+    rows = (
+        create_engine(url)
+        .connect()
+        .execute(
+            text(
+                "SELECT tenant_id, seq, actor, action, detail, prev_hash, hash "
+                "FROM audit_log ORDER BY tenant_id, seq"
+            )
+        )
+    )
+    n = 0
+    bad: list[str] = []
+    last: dict[object, str] = {}
+    for t, seq, actor, action, detail, prev, h in rows:
+        n += 1
+        want_prev = last.get(t, GENESIS)
+        payload = json.dumps([prev, str(t), actor, action, detail], sort_keys=True)
+        if prev != want_prev or hashlib.sha256(payload.encode()).hexdigest() != h:
+            bad.append(f"tenant {t} seq {seq}")
+        last[t] = h
+    return n, bad
+
+
+if __name__ == "__main__":
+    n, bad = verify(sys.argv[1])
+    print(f"audit rows={n} broken={len(bad)} {bad[:5]}")
+    sys.exit(1 if bad else 0)

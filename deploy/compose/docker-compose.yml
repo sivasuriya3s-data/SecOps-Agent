@@ -51,6 +51,11 @@ services:
       SECOPS_CMDB_CSV: /demo/cmdb.csv
       SECOPS_DEMO_TENANT: 11111111-1111-1111-1111-111111111111
       SECOPS_CORS_ORIGINS: http://localhost:3001
+      SECOPS_NEO4J_URL: bolt://neo4j:7687
+      SECOPS_RATE_LIMIT_RPS: ${RATE_RPS:-20}
+      SECOPS_RATE_LIMIT_BURST: ${RATE_BURST:-60}
+      SECOPS_NEO4J_PASSWORD: dev-neo4j-pass
+      SECOPS_NATS_URL: nats://nats:4222
     ports: ["8000:8000"]
     volumes: ["./demo:/demo:ro"]
     depends_on:
@@ -59,7 +64,31 @@ services:
       opa: {condition: service_started}
       redis: {condition: service_healthy}
       openbao: {condition: service_healthy}
+      neo4j: {condition: service_healthy}
+      nats: {condition: service_started}
     healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/readyz')"], interval: 5s, retries: 20}
+  neo4j:
+    image: neo4j:5
+    environment: {NEO4J_AUTH: "neo4j/dev-neo4j-pass"}
+    ports: ["7687:7687"]
+    healthcheck: {test: ["CMD-SHELL", "cypher-shell -u neo4j -p dev-neo4j-pass 'RETURN 1'"], interval: 5s, retries: 30}
+  nats:
+    image: nats:2
+    command: ["-js"]
+    ports: ["4222:4222"]
+  worker:
+    build: {context: ../../apps/api}
+    command: ["python", "-m", "secops_api.ingest.worker"]
+    environment:
+      SECOPS_DATABASE_URL: postgresql+psycopg://secops_app:secops_app@postgres:5432/secops
+      NATS_URL: nats://nats:4222
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      nats: {condition: service_started}
+  objectstore:
+    image: chrislusf/seaweedfs
+    command: ["server", "-s3", "-dir=/data"]
+    ports: ["8333:8333"]
   opa:
     image: openpolicyagent/opa:latest
     command: ["run", "-s", "-a", "0.0.0.0:8181", "/policy"]
