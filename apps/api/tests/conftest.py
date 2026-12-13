@@ -34,3 +34,17 @@ def pg_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str
     admin.dispose()
     if server:
         server.cleanup()
+
+
+@pytest.fixture
+def tenant(pg_urls: tuple[str, str]):  # type: ignore[no-untyped-def]
+    """A fresh tenant row plus an engine using the restricted app role."""
+    from uuid import uuid4
+
+    owner, app = pg_urls
+    tid = uuid4()
+    with create_engine(owner).begin() as c:
+        c.execute(
+            text("INSERT INTO tenants (id, name) VALUES (:i, :n)"), {"i": tid, "n": f"t-{tid}"}
+        )
+    return tid, create_engine(app)

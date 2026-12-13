@@ -13,3 +13,4 @@ node_modules/
 .terraform/
 .planning/
 hello.txt
+tools/
