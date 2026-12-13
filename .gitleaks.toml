@@ -1,0 +1,3 @@
+[allowlist]
+description = "Dev-only throwaway credentials in local Compose and the demo Keycloak realm"
+paths = ['''deploy/compose/.*''']

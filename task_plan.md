@@ -4,10 +4,10 @@
 Build the multi-tenant, governed-agent SecOps platform in 8 phases; stop and report after each, start the next only on "go".
 
 ## Next Step
-User reviews docs/ARCHITECTURE.md, DECISIONS.md, ROADMAP.md, answers open questions in findings.md, then says "go" for Phase 1.
+User reviews branch phase-1-foundation, installs Docker to run the unverified exit checks, then says "go" for Phase 2.
 
 ## Current Phase
-Phase 0 (planning)
+Phase 1 (built, partly unverified)
 
 ## Phases
 
@@ -18,9 +18,10 @@ Phase 0 (planning)
 - **Status:** complete
 
 ### Phase 1: Foundation and platform skeleton
-- [ ] Monorepo, CI, Compose, Terraform/Helm skeletons
-- [ ] Keycloak auth + roles, tenant model, RLS, secrets, OTel, logging, health, versioning, error model
-- **Status:** pending
+- [x] Monorepo, CI, Compose, Terraform/Helm skeletons (written, not run)
+- [x] JWT auth + roles, tenant model, RLS, OTel, logging, health, versioning, error model (tested)
+- [ ] Run compose up, Keycloak login, CI green (needs Docker)
+- **Status:** in_progress
 
 ### Phase 2: Ingestion and data layer
 - **Status:** pending

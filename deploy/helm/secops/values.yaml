@@ -1,0 +1,6 @@
+api:
+  image: secops-api:0.1.0
+  replicas: 2
+  port: 8000
+  # Secrets come from OpenBao / external secrets, never from values.
+  databaseUrlSecret: secops-db

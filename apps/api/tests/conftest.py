@@ -1,0 +1,36 @@
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, text
+
+API_DIR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="session")
+def pg_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
+    """(owner_url, app_url). CI sets TEST_DATABASE_URL to a service container as superuser;
+    locally an embedded Postgres (pgserver) is started."""
+    base = os.environ.get("TEST_DATABASE_URL")
+    server = None
+    if not base:
+        import pgserver
+
+        server = pgserver.get_server(tmp_path_factory.mktemp("pg"), cleanup_mode="stop")
+        base = server.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text("DROP ROLE IF EXISTS secops_app"))
+        c.execute(text("CREATE ROLE secops_app LOGIN PASSWORD 'secops_app'"))
+    env = {**os.environ, "SECOPS_MIGRATION_URL": base}
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_DIR, env=env, check=True
+    )
+    host = admin.url.set(username="secops_app", password="secops_app")  # noqa: S106
+    yield base, host.render_as_string(hide_password=False)
+    admin.dispose()
+    if server:
+        server.cleanup()

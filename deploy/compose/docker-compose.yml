@@ -1,0 +1,65 @@
+name: secops
+services:
+  postgres:
+    image: postgres:16
+    environment: {POSTGRES_PASSWORD: dev-postgres-superuser, POSTGRES_DB: secops}
+    volumes: ["./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres -d secops"], interval: 3s, retries: 20}
+  redis:
+    image: redis:7
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20}
+  openbao:
+    image: openbao/openbao:2
+    command: server -dev -dev-root-token-id=dev-only-token -dev-listen-address=0.0.0.0:8200
+    cap_add: [IPC_LOCK]
+    healthcheck: {test: ["CMD", "bao", "status", "-address=http://127.0.0.1:8200"], interval: 3s, retries: 20}
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm --health-enabled=true
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: dev-postgres-superuser
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes: ["./keycloak/secops-realm.json:/opt/keycloak/data/import/secops-realm.json:ro"]
+    ports: ["8080:8080"]
+    depends_on: {postgres: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: x\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\"UP\"' <&3"]
+      interval: 5s
+      retries: 30
+  migrate:
+    build: {context: ../../apps/api}
+    command: sh -c "alembic upgrade head && python scripts/seed_dev.py"
+    environment:
+      SECOPS_MIGRATION_URL: postgresql+psycopg://postgres:dev-postgres-superuser@postgres:5432/secops
+    depends_on: {postgres: {condition: service_healthy}}
+  api:
+    build: {context: ../../apps/api}
+    environment:
+      SECOPS_DATABASE_URL: postgresql+psycopg://secops_app:secops_app@postgres:5432/secops
+      SECOPS_OIDC_ISSUER: http://localhost:8080/realms/secops
+      SECOPS_OIDC_JWKS_URL: http://keycloak:8080/realms/secops/protocol/openid-connect/certs
+      SECOPS_OTLP_ENDPOINT: http://otel-collector:4318
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      openbao: {condition: service_healthy}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/readyz')"], interval: 5s, retries: 20}
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes: ["./otel/config.yaml:/etc/otel/config.yaml:ro"]
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./tempo.yaml:/etc/tempo.yaml:ro"]
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment: {GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer}
+    volumes: ["./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro"]
+    ports: ["3000:3000"]
