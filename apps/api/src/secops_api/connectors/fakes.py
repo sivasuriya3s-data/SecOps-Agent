@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from .base import EdrConnector, SiemConnector
@@ -8,6 +9,8 @@ class FakeSiem(SiemConnector):
         self.events = events or []
 
     def search(self, query: str, limit: int = 100) -> list[dict[str, Any]]:
+        if m := re.fullmatch(r'(\w+):"(.*)"', query):  # field:"value" -> exact field match
+            return [e for e in self.events if str(e.get(m[1], "")) == m[2]][:limit]
         return [e for e in self.events if query in str(e.values())][:limit]
 
 

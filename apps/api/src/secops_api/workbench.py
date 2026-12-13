@@ -204,11 +204,7 @@ def run_query(
         raise ApiError(400, "review_required", "A human must review the query before it runs")
     with tenant_session(p.tenant_id) as s:
         audit.record(s, p.tenant_id, p.sub, "query.run", {"query": body.query})
-    return {
-        "results": request.app.state.siem.search(
-            body.query.split('"')[1] if '"' in body.query else body.query
-        )
-    }
+    return {"results": request.app.state.siem.search(body.query)}
 
 
 @router.post("/cases/{case_id}/ticket", status_code=201)

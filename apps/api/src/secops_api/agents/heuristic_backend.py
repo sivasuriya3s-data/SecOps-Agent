@@ -21,6 +21,10 @@ class HeuristicBackend:
         task = messages[0]["content"].split("TASK:")[1].split()[0]
         a = _alert(messages)
         cost = self.PRICE[model]
+        if task == "HUNT_PLAN":
+            return Completion(json.dumps({"template_ids": a["templates"]}), cost)
+        if task == "NARRATE":
+            return Completion(json.dumps(self._narrate(a)), cost)
         if task == "INVESTIGATE":
             return Completion(json.dumps(self._investigate(a)), cost)
         sc, ids, _ = score(a)
@@ -40,6 +44,21 @@ class HeuristicBackend:
             ),
             cost,
         )
+
+    def _narrate(self, f: dict[str, Any]) -> dict[str, Any]:
+        done = [
+            f"{x['type'].replace('_', ' ')} on {x['target']}"
+            for x in f["actions"]
+            if x["status"] in ("executed", "rolled_back")
+        ]
+        return {
+            "headline": f["title"],
+            "summary": f"{f['host']} showed activity our triage rated {f['verdict']}. "
+            f"The case is {f['status']}.",
+            "impact": f"{f['evidence_items']} evidence items collected.",
+            "actions_taken": done or ["No automated action has run."],
+            "next_steps": ["Review the case and close it."],
+        }
 
     def _investigate(self, a: dict[str, Any]) -> dict[str, Any]:
         ids = [c["doc_id"] for c in a.get("retrieved", []) if c["corpus"] == "attack"][:2]
