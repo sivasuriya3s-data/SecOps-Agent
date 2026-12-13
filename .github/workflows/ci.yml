@@ -15,7 +15,7 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker run -d --name opa -p 8181:8181 -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest run --server /policy
+      - run: docker run -d --name opa -p 8181:8181 -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest run --server --addr 0.0.0.0:8181 /policy
       - run: docker run --rm -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest test /policy
       - name: backing services (real Neo4j, NATS JetStream, S3 with Object Lock)
         run: |
