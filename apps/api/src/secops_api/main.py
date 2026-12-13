@@ -7,7 +7,9 @@ from . import audit, errors
 from .auth import Principal, current_principal, require_role, signing_key
 from .db import engine, tenant_session
 from .models import AuditEvent
+from .settings import get_settings
 from .telemetry import setup_logging, setup_tracing, tag_tenant
+from .workbench import router as workbench_router
 
 
 def tenant_principal(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
@@ -42,11 +44,45 @@ def add_event(p: Annotated[Principal, Depends(require_role("admin", "analyst"))]
         return {"hash": ev.hash}
 
 
+def _wire_services(app: FastAPI) -> None:
+    """Demo wiring: fake connectors and an in-memory graph. shortcut: real MCP connectors and
+    Neo4j are selected here by config in Phase 8; policy always comes from OPA."""
+    import os
+    from pathlib import Path
+
+    from .connectors.fakes import FakeEdr, FakeSiem
+    from .connectors.ticketing import FakeTicketing
+    from .control.orchestrator import Orchestrator
+    from .control.policy import OpaHttp
+    from .graph.store import InMemoryGraph, import_cmdb
+    from .response.actions import Executor, FakeEnvironment
+
+    g = InMemoryGraph()
+    if (csv := os.environ.get("SECOPS_CMDB_CSV")) and (
+        tenant := os.environ.get("SECOPS_DEMO_TENANT")
+    ):
+        import_cmdb(g, tenant, Path(csv).read_text())
+    app.state.orch = Orchestrator(OpaHttp(get_settings().opa_url), g)
+    app.state.executor = Executor(
+        FakeEdr({h: {} for h in ("web-1", "app-1", "dc-1")}), FakeEnvironment()
+    )
+    app.state.siem = FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}])
+    app.state.tickets = FakeTicketing()
+
+
 def create_app() -> FastAPI:
     setup_logging()
     app = FastAPI(title="SecOps API", version="0.1.0")
     app.state.signing_key = signing_key
     errors.install(app)
+    from fastapi.middleware.cors import CORSMiddleware
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_settings().cors_origins.split(","),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -58,7 +94,9 @@ def create_app() -> FastAPI:
             c.execute(text("SELECT 1"))
         return {"status": "ready"}
 
+    _wire_services(app)
     app.include_router(v1)
+    app.include_router(workbench_router)
     setup_tracing(app)
     return app
 

@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -10,6 +11,7 @@ from fastapi import Depends, Request
 from .errors import ApiError
 from .settings import Settings, get_settings
 
+log = logging.getLogger("secops.auth")
 ROLES = {"admin", "analyst", "approver", "auditor", "read-only"}
 
 
@@ -44,9 +46,11 @@ def current_principal(request: Request) -> Principal:
             audience=settings.oidc_audience,
             issuer=settings.oidc_issuer,
             options={"require": ["exp", "sub"]},
+            leeway=30,  # tolerate small clock skew between the IdP and this service
         )
         tenant = UUID(claims["tenant_id"])
     except (jwt.PyJWTError, KeyError, ValueError) as e:
+        log.warning("token rejected: %s: %s", type(e).__name__, e)  # reason is logged, not returned
         raise ApiError(401, "invalid_token", "Token rejected") from e
     roles = frozenset(claims.get("roles", [])) & ROLES
     return Principal(claims["sub"], tenant, roles)

@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     oidc_issuer: str = "http://localhost:8080/realms/secops"
     oidc_jwks_url: str = "http://localhost:8080/realms/secops/protocol/openid-connect/certs"
     oidc_audience: str = "secops-api"
+    opa_url: str = "http://localhost:8181"
+    cors_origins: str = "http://localhost:3001"
     otlp_endpoint: str | None = None
     openbao_addr: str | None = None
     openbao_token: str | None = None

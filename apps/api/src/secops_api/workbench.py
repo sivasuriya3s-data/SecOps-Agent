@@ -1,0 +1,255 @@
+"""Workbench API: cases, approvals, metrics, query builder, tickets."""
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+from sqlalchemy import text
+
+from . import audit, queries
+from .auth import Principal, require_role
+from .control import cases
+from .db import tenant_session
+from .errors import ApiError
+from .telemetry import tag_tenant
+
+router = APIRouter(prefix="/api/v1")
+ANY = ("admin", "analyst", "approver", "auditor", "read-only")
+
+
+def p_any(p: Annotated[Principal, Depends(require_role(*ANY))]) -> Principal:
+    tag_tenant(str(p.tenant_id))
+    return p
+
+
+P = Annotated[Principal, Depends(p_any)]
+
+
+@router.get("/cases")
+def list_cases(p: P, status: str | None = None) -> list[dict[str, Any]]:
+    with tenant_session(p.tenant_id) as s:
+        return [
+            {
+                **c,
+                "id": str(c["id"]),
+                "llm_cost_usd": float(c["llm_cost_usd"]),
+                "sla_due": c["sla_due"].isoformat(),
+            }
+            for c in cases.list_cases(s, status)
+        ]
+
+
+@router.get("/cases/{case_id}")
+def get_case(case_id: UUID, p: P) -> dict[str, Any]:
+    with tenant_session(p.tenant_id) as s:
+        c = (
+            s.execute(
+                text(
+                    "SELECT id,title,severity,status,confidence,score,host,verdict,sla_due,"
+                    "llm_cost_usd FROM cases WHERE id=:i"
+                ),
+                {"i": case_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not c:
+            raise ApiError(404, "not_found", "Case not found")
+        tl = (
+            s.execute(
+                text("SELECT at,actor,kind,detail FROM case_timeline WHERE case_id=:i ORDER BY id"),
+                {"i": case_id},
+            )
+            .mappings()
+            .all()
+        )
+        acts = (
+            s.execute(
+                text(
+                    "SELECT id,type,target,status,requester,decision FROM actions "
+                    "WHERE case_id=:i ORDER BY created_at"
+                ),
+                {"i": case_id},
+            )
+            .mappings()
+            .all()
+        )
+        ev = (
+            s.execute(
+                text(
+                    "SELECT item_key,sha256,event,actor,at FROM evidence_custody WHERE "
+                    "case_id=:i ORDER BY id"
+                ),
+                {"i": str(case_id)},
+            )
+            .mappings()
+            .all()
+        )
+        return {
+            "case": {
+                **c,
+                "id": str(c["id"]),
+                "llm_cost_usd": float(c["llm_cost_usd"]),
+                "sla_due": c["sla_due"].isoformat(),
+            },
+            "timeline": [{**t, "at": t["at"].isoformat()} for t in tl],
+            "actions": [{**a, "id": str(a["id"])} for a in acts],
+            "evidence": [{**e, "at": e["at"].isoformat()} for e in ev],
+        }
+
+
+@router.get("/approvals")
+def inbox(
+    p: Annotated[Principal, Depends(require_role("admin", "approver", "analyst"))],
+) -> list[dict[str, Any]]:
+    tag_tenant(str(p.tenant_id))
+    with tenant_session(p.tenant_id) as s:
+        rows = (
+            s.execute(
+                text(
+                    "SELECT id,case_id,type,target,requester,decision FROM actions "
+                    "WHERE status='pending_approval' ORDER BY created_at"
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return [
+            {**r, "id": str(r["id"]), "case_id": str(r["case_id"]) if r["case_id"] else None}
+            for r in rows
+        ]
+
+
+@router.post("/approvals/{action_id}/approve")
+def approve(
+    action_id: UUID,
+    request: Request,
+    p: Annotated[Principal, Depends(require_role("admin", "approver"))],
+) -> dict[str, str]:
+    tag_tenant(str(p.tenant_id))
+    st = request.app.state
+    with tenant_session(p.tenant_id) as s:
+        d = st.orch.approve(s, p.tenant_id, action_id, p.sub, sorted(p.roles))
+        if d["result"] != "allow":
+            return {"status": "pending_approval", "reasons": ",".join(d["reasons"])}
+        ok = st.executor.execute(s, p.tenant_id, action_id, p.sub)
+        return {"status": "executed" if ok else "failed"}
+
+
+@router.get("/metrics")
+def metrics(p: P) -> dict[str, Any]:
+    with tenant_session(p.tenant_id) as s:
+        row = (
+            s.execute(
+                text(
+                    "SELECT count(*) total,"
+                    " count(*) FILTER (WHERE status='closed') closed,"
+                    " count(*) FILTER (WHERE status IN ('false_positive') OR (status='closed' AND "
+                    "   verdict->>'verdict'='false_positive')) noise,"
+                    " coalesce(avg(extract(epoch FROM updated_at-created_at)) FILTER (WHERE status='closed'),0) mttr,"
+                    " coalesce(sum(llm_cost_usd),0) cost FROM cases"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        a = (
+            s.execute(
+                text(
+                    "SELECT count(*) FILTER (WHERE status IN ('executed','rolled_back') AND NOT EXISTS "
+                    "(SELECT 1 FROM approvals ap WHERE ap.action_id=actions.id)) auto,"
+                    " count(*) FILTER (WHERE status IN ('executed','rolled_back') AND EXISTS "
+                    "(SELECT 1 FROM approvals ap WHERE ap.action_id=actions.id)) approved FROM actions"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        by_status: dict[str, int] = dict(
+            s.execute(text("SELECT status, count(*) FROM cases GROUP BY status")).all()
+        )
+    return {
+        "volume": row["total"],
+        "closed": row["closed"],
+        "mttr_seconds": float(row["mttr"]),
+        "noise_removed_pct": round(100 * row["noise"] / row["total"], 1) if row["total"] else 0,
+        "actions_auto": a["auto"],
+        "actions_approved": a["approved"],
+        "llm_cost_usd": float(row["cost"]),
+        "by_status": by_status,
+    }
+
+
+class NL(BaseModel):
+    text: str
+
+
+class RunQ(BaseModel):
+    query: str
+    reviewed: bool = False
+
+
+@router.post("/query/translate")
+def translate(body: NL, p: P) -> dict[str, object]:
+    return queries.translate(body.text)
+
+
+@router.post("/query/run")
+def run_query(
+    body: RunQ, request: Request, p: Annotated[Principal, Depends(require_role("admin", "analyst"))]
+) -> dict[str, Any]:
+    tag_tenant(str(p.tenant_id))
+    if not body.reviewed:
+        raise ApiError(400, "review_required", "A human must review the query before it runs")
+    with tenant_session(p.tenant_id) as s:
+        audit.record(s, p.tenant_id, p.sub, "query.run", {"query": body.query})
+    return {
+        "results": request.app.state.siem.search(
+            body.query.split('"')[1] if '"' in body.query else body.query
+        )
+    }
+
+
+@router.post("/cases/{case_id}/ticket", status_code=201)
+def make_ticket(
+    case_id: UUID,
+    request: Request,
+    p: Annotated[Principal, Depends(require_role("admin", "analyst"))],
+) -> dict[str, str]:
+    tag_tenant(str(p.tenant_id))
+    with tenant_session(p.tenant_id) as s:
+        c = (
+            s.execute(text("SELECT title,severity FROM cases WHERE id=:i"), {"i": case_id})
+            .mappings()
+            .first()
+        )
+        if not c:
+            raise ApiError(404, "not_found", "Case not found")
+        t: dict[str, str] = request.app.state.tickets.create(
+            c["title"], f"Case {case_id}", c["severity"]
+        )
+        cases.timeline(s, p.tenant_id, case_id, p.sub, "ticket_created", t)
+        audit.record(s, p.tenant_id, p.sub, "ticket.created", {"case": str(case_id), **t})
+        return t
+
+
+@router.get("/cases/{case_id}/graph")
+def case_graph(case_id: UUID, request: Request, p: P) -> dict[str, Any]:
+    """Blast radius of the case's host, for the attack-graph view."""
+    with tenant_session(p.tenant_id) as s:
+        host = s.execute(text("SELECT host FROM cases WHERE id=:i"), {"i": case_id}).scalar()
+    if host is None:
+        raise ApiError(404, "not_found", "Case not found")
+    g = request.app.state.orch.graph
+    t = str(p.tenant_id)
+    br = g.blast_radius(t, host)
+    nodes = [{"id": host, "tier": g.tier(t, host), "root": True}] + [
+        {"id": n, "tier": g.tier(t, n), "root": False} for n in br["reachable"]
+    ]
+    edges = [
+        {"from": a, "to": b}
+        for a in [n["id"] for n in nodes]
+        for _, b in getattr(g, "out", {}).get((t, a), [])
+    ]
+    return {"nodes": nodes, "edges": edges, "tier0_reachable": br["tier0_reachable"]}

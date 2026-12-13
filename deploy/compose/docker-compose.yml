@@ -43,13 +43,36 @@ services:
       SECOPS_OIDC_ISSUER: http://localhost:8180/realms/secops
       SECOPS_OIDC_JWKS_URL: http://keycloak:8080/realms/secops/protocol/openid-connect/certs
       SECOPS_OTLP_ENDPOINT: http://otel-collector:4318
+      SECOPS_OPA_URL: http://opa:8181
+      SECOPS_CMDB_CSV: /demo/cmdb.csv
+      SECOPS_DEMO_TENANT: 11111111-1111-1111-1111-111111111111
+      SECOPS_CORS_ORIGINS: http://localhost:3001
     ports: ["8000:8000"]
+    volumes: ["./demo:/demo:ro"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       keycloak: {condition: service_healthy}
+      opa: {condition: service_started}
       redis: {condition: service_healthy}
       openbao: {condition: service_healthy}
     healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/readyz')"], interval: 5s, retries: 20}
+  opa:
+    image: openpolicyagent/opa:latest
+    command: ["run", "-s", "-a", "0.0.0.0:8181", "/policy"]
+    volumes: ["../../policy:/policy:ro"]
+    ports: ["8181:8181"]
+  seed:
+    build: {context: ../../apps/api}
+    command: sh -c "sleep 3 && python scripts/seed_demo.py"
+    environment:
+      SECOPS_DATABASE_URL: postgresql+psycopg://secops_app:secops_app@postgres:5432/secops
+      SECOPS_OPA_URL: http://opa:8181
+      SECOPS_CMDB_CSV: /demo/cmdb.csv
+    volumes: ["./demo:/demo:ro"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      opa: {condition: service_started}
+    profiles: ["demo"]
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
     command: ["--config=/etc/otel/config.yaml"]

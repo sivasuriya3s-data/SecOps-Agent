@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0b0c0e;
+  --color-surface: #131518;
+  --color-surface-2: #1a1d21;
+  --color-hairline: #2a2e35;
+  --color-ink: #f2f3f5;
+  --color-muted: #a7adb8;
+  --color-brand: #4f5bc4;
+  --color-brand-hover: #5a66d6;
+  --color-link: #a5adff;
+  --color-danger: #ff7b72;
+  --color-warn: #f5b94a;
+  --color-ok: #4cc38a;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
+body { min-height: 100vh; font-size: 14px; line-height: 1.5; }
+:focus-visible { outline: 2px solid var(--color-brand-hover); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 50; background: var(--color-surface-2); padding: 8px 12px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
