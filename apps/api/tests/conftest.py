@@ -48,3 +48,57 @@ def tenant(pg_urls: tuple[str, str]):  # type: ignore[no-untyped-def]
             text("INSERT INTO tenants (id, name) VALUES (:i, :n)"), {"i": tid, "n": f"t-{tid}"}
         )
     return tid, create_engine(app)
+
+
+@pytest.fixture(scope="session")
+def opa_url() -> Iterator[str]:
+    """OPA with the repo's Rego. CI sets OPA_URL; locally we run OPA in Docker inside WSL."""
+    import shutil
+    import time
+
+    import httpx
+
+    if url := os.environ.get("OPA_URL"):
+        yield url
+        return
+    if not shutil.which("wsl"):
+        pytest.skip("no OPA available")
+    policy = Path(__file__).resolve().parents[3] / "policy"
+    posix = policy.as_posix()  # C:/x/y -> /mnt/c/x/y
+    wsl_path = f"/mnt/{posix[0].lower()}{posix[2:]}"
+    proc = subprocess.Popen(  # stays in the foreground so the WSL VM does not idle out
+        [
+            "wsl",
+            "docker",
+            "run",
+            "--rm",
+            "--name",
+            "secops-opa-test",
+            "-p",
+            "18181:8181",
+            "-v",
+            f"{wsl_path}:/p:ro",
+            "openpolicyagent/opa:latest",
+            "run",
+            "-s",
+            "-a",
+            "0.0.0.0:8181",
+            "/p",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = "http://localhost:18181"
+    try:
+        for _ in range(60):
+            try:
+                if httpx.get(f"{url}/health", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(1)
+        else:
+            pytest.skip("OPA did not start")
+        yield url
+    finally:
+        subprocess.run(["wsl", "docker", "rm", "-f", "secops-opa-test"], capture_output=True)
+        proc.kill()
