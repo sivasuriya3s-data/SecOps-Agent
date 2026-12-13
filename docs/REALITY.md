@@ -24,5 +24,5 @@ Real-service tests need WSL Docker. Start services, then export the env vars sho
 | Velociraptor | mock (stub) | - | - |
 | Workbench UI + a11y | real | `cd apps/web && pnpm test:e2e` | 8/8 earlier run |
 | Rate limit | real, configurable, observed under load | `pytest tests/test_quota.py`; default-limits load test | see load test |
-| GitHub Actions | see Phase 9 report | - | - |
+| GitHub Actions | **real, green** (api, fs-scan, infra) with real OPA, Temporal, Neo4j, NATS, SeaweedFS, gitleaks, Trivy, pip-audit | https://github.com/sivasuriya3s-data/SecOps-Agent/actions/runs/49124578644 | CI had never run before; it failed 4 times on real config bugs (bad trivy tag, no Temporal service, OPA bound to localhost) and each was fixed, no gate weakened |
 | Helm / Terraform | lint/validate only | - | - |
