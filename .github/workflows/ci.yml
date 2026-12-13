@@ -21,6 +21,7 @@ jobs:
         run: |
           docker run -d -p 7687:7687 -e NEO4J_AUTH=neo4j/dev-neo4j-pass neo4j:5
           docker run -d -p 4222:4222 nats:2 -js
+          docker run -d -p 7233:7233 temporalio/temporal:latest server start-dev --ip 0.0.0.0
           docker run -d -p 8333:8333 chrislusf/seaweedfs server -s3 -dir=/data
           sleep 45
       - uses: astral-sh/setup-uv@v5
@@ -31,7 +32,7 @@ jobs:
       - run: uv run python -m secops_api.agents.eval
       - run: uv export --no-hashes --frozen -q > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt --disable-pip --no-deps
       - run: uv run pytest -q
-        env: {NEO4J_URL: "bolt://localhost:7687", NEO4J_PASSWORD: dev-neo4j-pass, NATS_URL: "nats://localhost:4222", S3_ENDPOINT: "http://localhost:8333", OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
+        env: {TEMPORAL_ADDRESS: "localhost:7233", NEO4J_URL: "bolt://localhost:7687", NEO4J_PASSWORD: dev-neo4j-pass, NATS_URL: "nats://localhost:4222", S3_ENDPOINT: "http://localhost:8333", OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
       - run: docker build -t secops-api:ci .
       - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
