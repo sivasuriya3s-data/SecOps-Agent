@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     otlp_endpoint: str | None = None
     rate_limit_rps: float = 20.0
     rate_limit_burst: int = 60
+    wazuh_url: str | None = None
+    wazuh_user: str = ""
+    wazuh_password: str = ""
     neo4j_url: str | None = None
     neo4j_password: str | None = None
     nats_url: str | None = None

@@ -1,0 +1,17 @@
+name: secops-lab
+# Real Wazuh manager + a real Wazuh agent on a lab host. Dev only; default credentials are Wazuh's.
+services:
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.12.0
+    hostname: wazuh-manager
+    ports: ["55000:55000"]
+    volumes: ["wazuh-alerts:/var/ossec/logs/alerts"]
+    mem_limit: 1800m
+  lab-host:
+    build: ./agent
+    hostname: lab-host
+    cap_add: [NET_ADMIN]   # so active response can really change firewall rules
+    depends_on: [wazuh-manager]
+    mem_limit: 300m
+volumes:
+  wazuh-alerts:

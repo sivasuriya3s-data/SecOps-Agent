@@ -137,6 +137,18 @@ def approve(
         return {"status": "executed" if ok else "failed"}
 
 
+@router.post("/approvals/{action_id}/rollback")
+def rollback(
+    action_id: UUID,
+    request: Request,
+    p: Annotated[Principal, Depends(require_role("admin", "approver"))],
+) -> dict[str, str]:
+    tag_tenant(str(p.tenant_id))
+    with tenant_session(p.tenant_id) as s:
+        request.app.state.executor.rollback(s, p.tenant_id, action_id, p.sub)
+    return {"status": "rolled_back"}
+
+
 @router.get("/metrics")
 def metrics(p: P) -> dict[str, Any]:
     with tenant_session(p.tenant_id) as s:

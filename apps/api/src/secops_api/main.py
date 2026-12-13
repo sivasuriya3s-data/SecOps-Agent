@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import select, text
@@ -68,9 +68,12 @@ def _wire_services(app: FastAPI) -> None:
     ):
         import_cmdb(g, tenant, Path(csv).read_text())
     app.state.orch = Orchestrator(OpaHttp(get_settings().opa_url), g)
-    app.state.executor = Executor(
-        FakeEdr({h: {} for h in ("web-1", "app-1", "dc-1")}), FakeEnvironment()
-    )
+    edr: Any = FakeEdr({h: {} for h in ("web-1", "app-1", "dc-1")})
+    if st.wazuh_url:  # real EDR: containment goes through Wazuh active response
+        from .connectors.wazuh import WazuhEdr
+
+        edr = WazuhEdr(st.wazuh_url, st.wazuh_user, st.wazuh_password)
+    app.state.executor = Executor(edr, FakeEnvironment())
     app.state.siem = FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}])
     app.state.tickets = FakeTicketing()
     app.state.nats_url = st.nats_url
