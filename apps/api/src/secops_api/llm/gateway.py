@@ -2,6 +2,7 @@
 structured-output validation, and trace hooks (Langfuse via LiteLLM callbacks)."""
 
 import json
+import os
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,7 +12,10 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 
 M = TypeVar("M", bound=BaseModel)
-ROUTES = {"small": "claude-haiku-5-5", "large": "claude-sonnet-5-5"}
+ROUTES = {
+    "small": os.environ.get("SECOPS_MODEL_SMALL", "claude-haiku-5-5"),
+    "large": os.environ.get("SECOPS_MODEL_LARGE", "claude-sonnet-5-5"),
+}
 
 
 @dataclass
@@ -46,9 +50,25 @@ class LiteLLMBackend:
             litellm.success_callback = ["langfuse"]
 
     def complete(self, model: str, messages: list[dict[str, str]]) -> Completion:
-        r = self.litellm.completion(model=model, messages=messages, temperature=0)
-        cost = float(self.litellm.completion_cost(completion_response=r) or 0)
-        return Completion(r.choices[0].message.content, cost)
+        # Key comes from the environment (ANTHROPIC_API_KEY), never from the repo. A model that
+        # times out or errors falls back to the small model once, then the error propagates.
+        prefix = os.environ.get("SECOPS_MODEL_PREFIX", "anthropic/")
+        order = [model] if model == ROUTES["small"] else [model, ROUTES["small"]]
+        for i, m in enumerate(order):
+            try:
+                r = self.litellm.completion(
+                    model=prefix + m,
+                    messages=messages,
+                    temperature=0,
+                    timeout=float(os.environ.get("SECOPS_LLM_TIMEOUT_S", "30")),
+                    num_retries=1,
+                )
+                cost = float(self.litellm.completion_cost(completion_response=r) or 0)
+                return Completion(r.choices[0].message.content, cost)
+            except Exception:  # noqa: BLE001 - provider errors vary; last one is re-raised
+                if i == len(order) - 1:
+                    raise
+        raise RuntimeError("unreachable")
 
 
 class LLMGateway:

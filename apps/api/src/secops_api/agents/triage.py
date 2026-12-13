@@ -26,7 +26,11 @@ class S(TypedDict, total=False):
 def build(gw: LLMGateway, tenant: UUID) -> Any:
     def guard(st: S) -> S:
         a = st["alert"]
-        text = " ".join(e["text"] for e in a.get("events", [])) + a.get("title", "")
+        # every attacker-controllable string, not just events: title, user and host come from logs too
+        text = " ".join(
+            [e["text"] for e in a.get("events", [])]
+            + [str(a.get(k, "")) for k in ("title", "user", "host")]
+        )
         return {"flagged": injection_suspected(text)}
 
     def rules(st: S) -> S:

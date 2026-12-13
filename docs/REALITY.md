@@ -18,8 +18,12 @@ Real-service tests need WSL Docker. Start services, then export the env vars sho
 | NATS JetStream | **real and in the live path**: `POST /api/v1/ingest/{source}` -> NATS -> worker -> OCSF -> Postgres; failures retry 3x then park in DLQ stream; DLQ replay | `NATS_URL=nats://localhost:4222 pytest tests/test_nats_real.py`; `python scripts/ingest_e2e.py` | docs/evidence/ingest-e2e.txt |
 | Object Lock | **real, but on SeaweedFS, not MinIO** (MinIO images cannot be pulled here). Delete of a locked object is refused by the server | `S3_ENDPOINT=http://localhost:8333 pytest tests/test_response.py -k object_lock` | passed |
 | Langfuse | **real sink** (v2, in compose). A generation sent through `LangfuseTrace` is found via its API. NOT yet in a live LLM path because no model call runs in the API yet (Phase 10) | `LANGFUSE_HOST=http://localhost:3100 LANGFUSE_PK=pk-lf-dev-secops LANGFUSE_SK=sk-lf-dev-secops pytest tests/test_langfuse_real.py` | passed |
-| AI model | **mock** (needs an API key, Phase 10). The triage gateway is not called by the API yet | - | - |
-| Eval metrics | mock backend; not a statement about model quality | `python -m secops_api.agents.eval` | - |
+| AI model path | **code ready, never run against a real model.** LiteLLM backend has timeout, one retry, fallback to the small model, models and prefix from env, key from `ANTHROPIC_API_KEY` only. Fallback logic tested with a fake litellm. No key available here | `python -m secops_api.agents.eval --real` (exits with an error if the key is missing; never falls back to the stand-in) | none: `docs/evidence/eval-real-model.md` does not exist |
+| Eval set | 120 seeded synthetic alerts incl. injections hidden in event text, command line, user field and rule title. Building it exposed two real bugs, fixed: the guard ignored user/title/host, and the `net user ... /add` rule never matched when a password was present | `python -m secops_api.agents.eval` (stand-in backend: P 0.786 R 1.0 FPR 0.231, 0 injections missed; thresholds unchanged) | - |
+| Real-model targets | defined (P>=0.9, R>=0.95, FPR<=0.1, 0 injections missed), unmeasured | scheduled workflow `eval-real.yml` (needs repo secret ANTHROPIC_API_KEY) | - |
+| Investigator grounding | real: cited evidence ids must exist in the alert or the output is rejected; MITRE ids limited to retrieved docs | `pytest tests/test_agents.py` | - |
+| Prompt versions | recorded in `prompts.VERSIONS`; scores are written to the real-model report when it runs | - | - |
+| Per-tenant budgets / cost per incident | real logic, measured only on the stand-in | `pytest tests/test_agents.py` | - |
 | SIEM / EDR / ticketing / intel connectors | mock | - | - |
 | Velociraptor | mock (stub) | - | - |
 | Workbench UI + a11y | real | `cd apps/web && pnpm test:e2e` | 8/8 earlier run |

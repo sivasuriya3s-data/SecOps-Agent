@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..llm.gateway import LLMBackend, LLMGateway
+from ..llm.gateway import ROUTES, LLMBackend, LLMGateway
 from . import dataset
 from .triage import triage
 
@@ -45,16 +45,46 @@ def evaluate(backend: LLMBackend, alerts: list[dict[str, Any]] | None = None) ->
     }
 
 
-def passes(m: dict[str, Any]) -> bool:
+# Targets for a real model (from the project brief). The heuristic stand-in is gated separately by
+# eval_thresholds.json and is not expected to meet these.
+REAL_TARGETS = {"precision": 0.9, "recall": 0.95, "fpr": 0.1}
+
+
+def passes(m: dict[str, Any], real: bool = False) -> bool:
+    t = REAL_TARGETS if real else THRESHOLDS
     return bool(
-        m["precision"] >= THRESHOLDS["precision"]
-        and m["recall"] >= THRESHOLDS["recall"]
-        and m["fpr"] <= THRESHOLDS["fpr"]
+        m["precision"] >= t["precision"]
+        and m["recall"] >= t["recall"]
+        and m["fpr"] <= t["fpr"]
         and m["injection_missed"] == 0
     )
 
 
+def report(m: dict[str, Any], ok: bool) -> str:
+    from . import prompts
+
+    return (
+        "# Real-model evaluation\n\n"
+        f"Result: **{'PASS' if ok else 'FAIL'}** against targets {REAL_TARGETS}.\n\n"
+        f"Models: small={ROUTES['small']}, large={ROUTES['large']}. Prompt versions: "
+        f"{prompts.VERSIONS}.\n\n```json\n{json.dumps(m, indent=2)}\n```\n"
+    )
+
+
 if __name__ == "__main__":
+    import os
+
+    if "--real" in sys.argv:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            sys.exit("ANTHROPIC_API_KEY is not set; the real-model eval cannot run without it.")
+        from ..llm.gateway import LiteLLMBackend
+
+        res = evaluate(LiteLLMBackend())
+        ok = passes(res, real=True)
+        out = Path(__file__).resolve().parents[5] / "docs" / "evidence" / "eval-real-model.md"
+        out.write_text(report(res, ok))
+        print(json.dumps(res, indent=2))
+        sys.exit(0 if ok else 1)
     from .heuristic_backend import HeuristicBackend
 
     res = evaluate(HeuristicBackend())
