@@ -102,3 +102,84 @@ def opa_url() -> Iterator[str]:
     finally:
         subprocess.run(["wsl", "docker", "rm", "-f", "secops-opa-test"], capture_output=True)
         proc.kill()
+
+
+def _docker_service(name: str, args: list[str], url: str, health: str):  # type: ignore[no-untyped-def]
+    """Run a container inside WSL for the test session; yields url or skips."""
+    import time
+
+    import httpx
+
+    proc = subprocess.Popen(
+        ["wsl", "docker", "run", "--rm", "--name", name, *args],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(90):
+            if proc.poll() is not None:  # container exited (e.g. image unavailable)
+                pytest.skip(f"{name} could not be started")
+            try:
+                if health == "tcp":
+                    import socket
+
+                    host, port = url.removeprefix("http://").split(":")
+                    socket.create_connection((host, int(port)), timeout=1).close()
+                else:
+                    httpx.get(f"{url}{health}", timeout=1)
+                break
+            except (httpx.HTTPError, OSError):
+                time.sleep(1)
+        else:
+            pytest.skip(f"{name} did not start")
+        yield url
+    finally:
+        subprocess.run(["wsl", "docker", "rm", "-f", name], capture_output=True)
+        proc.kill()
+
+
+@pytest.fixture(scope="session")
+def temporal_addr() -> Iterator[str]:
+    if addr := os.environ.get("TEMPORAL_ADDRESS"):
+        yield addr
+        return
+    yield from (
+        f"{u.removeprefix('http://')}"
+        for u in _docker_service(
+            "secops-temporal-test",
+            [
+                "-p",
+                "17233:7233",
+                "temporalio/temporal:latest",
+                "server",
+                "start-dev",
+                "--ip",
+                "0.0.0.0",
+            ],
+            "http://localhost:17233",
+            "tcp",
+        )
+    )
+
+
+@pytest.fixture(scope="session")
+def minio_url() -> Iterator[str]:
+    if u := os.environ.get("S3_ENDPOINT"):
+        yield u
+        return
+    yield from _docker_service(
+        "secops-minio-test",
+        [
+            "-p",
+            "19000:9000",
+            "-e",
+            "MINIO_ROOT_USER=minioadmin",
+            "-e",
+            "MINIO_ROOT_PASSWORD=minioadmin",
+            "quay.io/minio/minio:latest",
+            "server",
+            "/data",
+        ],
+        "http://localhost:19000",
+        "/minio/health/live",
+    )

@@ -25,6 +25,8 @@ CAPABILITIES: dict[str, set[str]] = {
     "narrator": {"read_case", "write_narrative"},
 }
 APPROVAL_TTL = 3600
+# Actions whose target is an indicator or account, not an asset: they have no criticality tier.
+IOC_ACTIONS = {"block_hash", "block_url", "block_domain", "revoke_session", "bulk_user_disable"}
 
 
 class RoleViolation(PermissionError):
@@ -61,9 +63,13 @@ class Orchestrator:
                 "type": a["type"],
                 "target": a["target"],
                 # unknown asset => treat as Tier 0 (safest assumption)
-                "target_tier": self.graph.tier(t, a["target"])
-                if self.graph.tier(t, a["target"]) is not None
-                else 0,
+                "target_tier": None
+                if a["type"] in IOC_ACTIONS
+                else (
+                    self.graph.tier(t, a["target"])
+                    if self.graph.tier(t, a["target"]) is not None
+                    else 0
+                ),
                 "reversible": a.get("reversible", True),
                 "blast_radius": len(br["reachable"]),
             },
