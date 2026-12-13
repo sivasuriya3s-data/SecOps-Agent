@@ -38,6 +38,8 @@ jobs:
           uv run pytest -q -ra --tb=line 2>&1 | tee out.txt || { grep -E '^(FAILED|ERROR)|Error' out.txt | head -20 | sed 's/^/::error::/'; exit 1; }
         env: {TEMPORAL_ADDRESS: "localhost:7233", NEO4J_URL: "bolt://localhost:7687", NEO4J_PASSWORD: dev-neo4j-pass, NATS_URL: "nats://localhost:4222", S3_ENDPOINT: "http://localhost:8333", OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
       - run: docker build -t secops-api:ci .
+      - uses: anchore/sbom-action@v0
+        with: {image: "secops-api:ci", format: spdx-json, artifact-name: sbom-api.spdx.json}
       - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
   fs-scan:
