@@ -1,0 +1,7 @@
+[22:22:56] attack launched on lab-host (cron persistence + staged downloader)
+[22:22:58] case 34594e42-9f22-4302-bf14-308bbb97195b opened; isolation proposed by containment, policy says: {'result': 'needs_approval', 'reasons': ['blast_radius_over_threshold']}
+[22:23:00] approver approved -> 200 {'status': 'executed'}
+[22:23:10] host really isolated (firewall rule present, egress blocked): True
+[22:23:11] rollback -> 200 {'status': 'rolled_back'}
+[22:23:17] host restored (rule gone, egress back): True
+[22:23:17] FLOW OK

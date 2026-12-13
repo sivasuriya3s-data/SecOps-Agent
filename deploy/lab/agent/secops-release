@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rollback for secops-isolate.
+iptables -D INPUT -j SECOPS_ISOLATE 2>/dev/null
+iptables -D OUTPUT -j SECOPS_ISOLATE 2>/dev/null
+iptables -F SECOPS_ISOLATE 2>/dev/null
+iptables -X SECOPS_ISOLATE 2>/dev/null
+echo "$(date -u +%FT%TZ) secops-release applied" >> /var/ossec/logs/active-responses.log

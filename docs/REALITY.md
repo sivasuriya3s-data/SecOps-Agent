@@ -24,8 +24,12 @@ Real-service tests need WSL Docker. Start services, then export the env vars sho
 | Investigator grounding | real: cited evidence ids must exist in the alert or the output is rejected; MITRE ids limited to retrieved docs | `pytest tests/test_agents.py` | - |
 | Prompt versions | recorded in `prompts.VERSIONS`; scores are written to the real-model report when it runs | - | - |
 | Per-tenant budgets / cost per incident | real logic, measured only on the stand-in | `pytest tests/test_agents.py` | - |
-| SIEM / EDR / ticketing / intel connectors | mock | - | - |
-| Velociraptor | mock (stub) | - | - |
+| SIEM + EDR = Wazuh (real manager 4.12 + real agent on a Debian lab host) | **real** | `deploy/lab` up; `WAZUH_API_URL=https://localhost:55000 LAB_EXEC="wsl docker exec" pytest tests/test_wazuh_real.py` | passed: real FIM alert read and converted; real isolate/release (egress blocked, manager link kept, then restored) |
+| Attack -> incident, no mock in the path | **real** | `python scripts/lab_attack_to_case.py` (lab + compose profiles demo,lab up) | docs/evidence/attack-to-case.txt. The "attack" is a hand-run emulation of cron persistence (T1053.003) plus a staged downloader, NOT Atomic Red Team or Caldera |
+| Containment through approval, verified, rolled back | **real**, 21 s | `python scripts/lab_full_flow.py` | docs/evidence/full-flow.txt: case opened, OPA said needs_approval (blast radius), approver approved, firewall rule present and egress blocked, rollback, egress restored. The proposal is made for every level>=5 alert; **triage, investigation and evidence collection are not in this flow yet** |
+| Ticketing connector (Jira/ServiceNow/Fake) | mock / MockTransport only | - | no real ticketing system stood up (GLPI/Zammad not done) |
+| Threat-intel (OpenCTI) | mock | - | not stood up: OpenCTI needs Elasticsearch + RabbitMQ + MinIO, more than this 7.8 GB VM holds beside Wazuh |
+| Velociraptor / forensics | mock (stub) | - | not stood up; no official image pullable here, only an unofficial one |
 | Workbench UI + a11y | real | `cd apps/web && pnpm test:e2e` | 8/8 earlier run |
 | Rate limit | real, configurable, observed under load | `pytest tests/test_quota.py`; default-limits load test | see load test |
 | GitHub Actions | **real, green** (api, fs-scan, infra) with real OPA, Temporal, Neo4j, NATS, SeaweedFS, gitleaks, Trivy, pip-audit | https://github.com/sivasuriya3s-data/SecOps-Agent/actions/runs/49124578644 | CI had never run before; it failed 4 times on real config bugs (bad trivy tag, no Temporal service, OPA bound to localhost) and each was fixed, no gate weakened |

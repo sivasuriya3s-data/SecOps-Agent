@@ -1,0 +1,14 @@
+#!/bin/sh
+# Active response: cut this host off from everything except the Wazuh manager. Reversible.
+MGR=$(getent hosts wazuh-manager | awk '{print $1}')
+[ -n "$MGR" ] || exit 1
+iptables -N SECOPS_ISOLATE 2>/dev/null
+iptables -F SECOPS_ISOLATE
+iptables -A SECOPS_ISOLATE -o lo -j ACCEPT
+iptables -A SECOPS_ISOLATE -i lo -j ACCEPT
+iptables -A SECOPS_ISOLATE -d "$MGR" -j ACCEPT
+iptables -A SECOPS_ISOLATE -s "$MGR" -j ACCEPT
+iptables -A SECOPS_ISOLATE -j DROP
+iptables -C INPUT -j SECOPS_ISOLATE 2>/dev/null || iptables -I INPUT 1 -j SECOPS_ISOLATE
+iptables -C OUTPUT -j SECOPS_ISOLATE 2>/dev/null || iptables -I OUTPUT 1 -j SECOPS_ISOLATE
+echo "$(date -u +%FT%TZ) secops-isolate applied" >> /var/ossec/logs/active-responses.log

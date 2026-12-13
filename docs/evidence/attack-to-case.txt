@@ -1,0 +1,1 @@
+CASE OPENED: {'id': '588c4cb3-0e0d-4e7c-a2a5-0e75da49122d', 'title': 'File added to the system.', 'severity': 1, 'status': 'new', 'host': 'lab-host'} (2 new)
