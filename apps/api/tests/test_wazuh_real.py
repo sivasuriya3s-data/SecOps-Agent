@@ -40,7 +40,7 @@ def test_real_attack_alert_is_read_and_converted() -> None:
 
 
 def test_real_isolation_blocks_traffic_and_release_restores_it() -> None:
-    edr = WazuhEdr(URL, "wazuh", "wazuh")  # type: ignore[arg-type]
+    edr = WazuhEdr(URL, "wazuh", "wazuh", verify=False)  # type: ignore[arg-type]
     assert edr.get_host("lab-host")["status"] == "active"  # type: ignore[index]
     assert can_reach_internet(), (
         "lab host should have egress before isolation (skip if no internet)"

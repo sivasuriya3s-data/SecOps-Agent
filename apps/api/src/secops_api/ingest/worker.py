@@ -8,8 +8,11 @@ from uuid import UUID
 
 from sqlalchemy import text
 
+from ..agents.heuristic_backend import HeuristicBackend
+from ..agents.triage import triage
 from ..control import cases
 from ..db import tenant_session
+from ..llm.gateway import LLMGateway
 from .bus import InMemoryBus, NatsBus
 from .parsers import ParserGenerator, ParserRegistry, ParserSpec, fingerprint
 from .pipeline import Pipeline
@@ -60,7 +63,41 @@ def build_pipeline(engine: Any = None) -> Pipeline:
     return Pipeline(reg, InMemoryBus(), ParserGenerator(), engine)
 
 
-def open_case(engine: Any, tid: UUID, alert: dict[str, Any], orch: Any = None) -> None:
+def make_gateway() -> LLMGateway:
+    """Real model when ANTHROPIC_API_KEY is set; otherwise the heuristic stand-in. The backend name
+    is written to the case timeline so nobody mistakes stand-in output for a model's."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        from ..llm.gateway import LiteLLMBackend
+
+        return LLMGateway(LiteLLMBackend(), default_budget_usd=5.0)
+    return LLMGateway(HeuristicBackend(), default_budget_usd=1e9)
+
+
+def triage_case(s: Any, tid: UUID, cid: UUID, alert: dict[str, Any], gw: LLMGateway) -> str:
+    """Triage a new case. A model failure never closes a case: it escalates as 'suspicious'."""
+    backend = type(gw.backend).__name__
+    try:
+        v = triage(gw, tid, alert)
+        verdict, detail = v.verdict, {"stage": v.stage, "reasons": v.reasons, "backend": backend}
+        s.execute(
+            text("UPDATE cases SET verdict=CAST(:v AS jsonb), llm_cost_usd=:c WHERE id=:i"),
+            {"v": v.model_dump_json(), "c": gw.case_cost(tid, str(cid)), "i": cid},
+        )
+    except Exception as e:  # noqa: BLE001 - any model/provider failure is a safe escalation
+        verdict, detail = "suspicious", {"error": repr(e)[:200], "backend": backend}
+    cases.timeline(s, tid, cid, "triage", "triaged", {"verdict": verdict, **detail})
+    cases.transition(s, tid, cid, "triage", "triaged")
+    if verdict == "false_positive":
+        cases.transition(s, tid, cid, "triage", "false_positive")
+        cases.transition(s, tid, cid, "triage", "closed")
+    else:
+        cases.transition(s, tid, cid, "triage", "investigating")
+    return verdict
+
+
+def open_case(
+    engine: Any, tid: UUID, alert: dict[str, Any], orch: Any = None, gw: Any = None
+) -> None:
     """One case per upstream alert id, so a redelivered message does not duplicate it."""
     with tenant_session(tid, engine) as s:
         dup = s.execute(
@@ -69,7 +106,8 @@ def open_case(engine: Any, tid: UUID, alert: dict[str, Any], orch: Any = None) -
         if dup:
             return
         cid = cases.create_from_alert(s, tid, "wazuh-shipper", alert)
-        if orch is not None:
+        verdict = triage_case(s, tid, cid, alert, gw or make_gateway())
+        if verdict != "false_positive" and orch is not None:
             # The agent only proposes. OPA decides, and a human approves in the workbench.
             orch.propose_action(
                 s,

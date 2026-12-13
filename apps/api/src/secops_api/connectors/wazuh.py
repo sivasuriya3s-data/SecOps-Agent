@@ -63,8 +63,16 @@ class WazuhEdr(EdrConnector):
     scripts shipped on the agent (the `!` prefix runs them without a manager-side definition). shortcut: is_isolated reflects what this connector last did, because
     the Wazuh API has no query for agent firewall state."""
 
-    def __init__(self, url: str, user: str, password: str, client: httpx.Client | None = None):
-        self.c = client or httpx.Client(base_url=url, verify=False, timeout=15)  # noqa: S501 - lab self-signed cert
+    def __init__(
+        self,
+        url: str,
+        user: str,
+        password: str,
+        client: httpx.Client | None = None,
+        verify: bool
+        | str = True,  # True, or a CA bundle path; False only for the lab's self-signed cert
+    ):
+        self.c = client or httpx.Client(base_url=url, verify=verify, timeout=15)
         self.auth = (user, password)
         self._state: dict[str, bool] = {}
 

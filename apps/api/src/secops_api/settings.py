@@ -16,9 +16,11 @@ class Settings(BaseSettings):
     otlp_endpoint: str | None = None
     rate_limit_rps: float = 20.0
     rate_limit_burst: int = 60
+    audit_export_key: str = ""  # HMAC key for signed audit exports; empty disables signing
     wazuh_url: str | None = None
     wazuh_user: str = ""
     wazuh_password: str = ""
+    wazuh_verify_tls: bool = True
     neo4j_url: str | None = None
     neo4j_password: str | None = None
     nats_url: str | None = None

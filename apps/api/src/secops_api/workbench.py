@@ -137,6 +137,77 @@ def approve(
         return {"status": "executed" if ok else "failed"}
 
 
+@router.post("/approvals/{action_id}/reject")
+def reject(
+    action_id: UUID,
+    p: Annotated[Principal, Depends(require_role("admin", "approver"))],
+) -> dict[str, str]:
+    """A human says no. The action never runs; the decision is audited."""
+    tag_tenant(str(p.tenant_id))
+    with tenant_session(p.tenant_id) as s:
+        row = s.execute(
+            text(
+                "UPDATE actions SET status='rejected', updated_at=now() WHERE id=:i AND "
+                "status='pending_approval' RETURNING case_id"
+            ),
+            {"i": action_id},
+        ).first()
+        if row is None:
+            raise ApiError(409, "not_pending", "Action is not awaiting approval")
+        audit.record(s, p.tenant_id, p.sub, "action.rejected", {"action": str(action_id)})
+        if row[0]:
+            cases.timeline(
+                s, p.tenant_id, row[0], p.sub, "action_rejected", {"action": str(action_id)}
+            )
+    return {"status": "rejected"}
+
+
+@router.get("/cases/{case_id}/narrative")
+def narrative(case_id: UUID, p: P) -> dict[str, Any]:
+    """Executive-readable story. Rejects invented facts and falls back to a plain template."""
+    from .agents.heuristic_backend import HeuristicBackend
+    from .hunt.narrator import narrate
+    from .llm.gateway import LLMGateway
+
+    tag_tenant(str(p.tenant_id))
+    with tenant_session(p.tenant_id) as s:
+        c = (
+            s.execute(
+                text("SELECT title,severity,status,host,verdict,id FROM cases WHERE id=:i"),
+                {"i": case_id},
+            )
+            .mappings()
+            .first()
+        )
+        if c is None:
+            raise ApiError(404, "not_found", "Case not found")
+        acts = (
+            s.execute(
+                text("SELECT type,target,status FROM actions WHERE case_id=:i ORDER BY created_at"),
+                {"i": case_id},
+            )
+            .mappings()
+            .all()
+        )
+        ev = s.execute(
+            text("SELECT count(*) FROM evidence_custody WHERE case_id=:i"), {"i": str(case_id)}
+        ).scalar()
+    facts = {
+        "case_id": str(case_id),
+        "title": c["title"],
+        "severity": c["severity"],
+        "status": c["status"],
+        "host": c["host"],
+        "verdict": (c["verdict"] or {}).get("verdict", "not triaged"),
+        "evidence_items": int(ev or 0),
+        "actions": [dict(a) for a in acts],
+    }
+    story, source = narrate(
+        LLMGateway(HeuristicBackend(), default_budget_usd=1e9), p.tenant_id, facts
+    )
+    return {**story.model_dump(), "source": source}
+
+
 @router.post("/approvals/{action_id}/rollback")
 def rollback(
     action_id: UUID,
