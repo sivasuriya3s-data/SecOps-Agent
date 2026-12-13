@@ -15,3 +15,11 @@
 - NOT verified: the GitHub Actions run itself (needs push to a PR); Grafana UI by eye.
 - Note: WSL VM idles out between commands and stops containers; run the stack and checks in one wsl call.
 - Skipped / shortcuts: no apps/web login shell (Phase 6); packages/core folded into apps/api; OpenBao is in Compose but the API does not read secrets from it yet; audit chain has no writer lock; architecture diagram not yet drawn with diagram-design.
+
+## Phases 2-8 (autonomous run, branch `develop`)
+- P2 ingest/OCSF/connectors/graph, P3 OPA policy + orchestrator, P4 agents + eval, P5 evidence/forensics/Temporal response, P6 Next.js workbench (8/8 Playwright + axe), P7 hunting/intel/narrator/learning loop, P8 hardening docs, tenant rate limit, CI additions, drill + load scripts.
+- Last full backend run: 70 passed, 2 skipped (Neo4j, MinIO Object Lock). ruff + mypy clean.
+
+## Not real / not verified
+- Model accuracy (heuristic backend only), MinIO Object Lock, Neo4j, NATS, Velociraptor (stub), OpenCTI (mock transport), GitHub Actions run, Langfuse, OpenBao reads, backup drill and load test never executed, Cosign/Falco/Semgrep not set up.
+- Skipped: marketing site, demo video, diagrams/anatomy figures, several optional skills.

@@ -50,6 +50,9 @@ def setup_tracing(app: FastAPI) -> None:
 
 def tag_tenant(tenant_id: str) -> None:
     """Put tenant_id on the log context and the current span."""
+    from .quota import limiter
+
+    limiter.check(tenant_id)
     tenant_ctx.set(tenant_id)
     trace.get_current_span().set_attribute("tenant_id", tenant_id)
     log.info("request authenticated")

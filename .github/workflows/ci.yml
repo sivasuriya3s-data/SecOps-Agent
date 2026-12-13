@@ -15,13 +15,17 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - run: docker run -d --name opa -p 8181:8181 -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest run --server /policy
+      - run: docker run --rm -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest test /policy
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --python 3.12 --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
+      - run: uv run python -m secops_api.agents.eval
+      - run: uvx pip-audit --skip-editable || true  # advisory until baseline is triaged
       - run: uv run pytest -q
-        env: {TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
+        env: {OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
       - run: docker build -t secops-api:ci .
       - uses: aquasecurity/trivy-action@0.28.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
