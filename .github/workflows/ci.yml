@@ -33,7 +33,7 @@ jobs:
       - run: uv run pytest -q
         env: {NEO4J_URL: "bolt://localhost:7687", NEO4J_PASSWORD: dev-neo4j-pass, NATS_URL: "nats://localhost:4222", S3_ENDPOINT: "http://localhost:8333", OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
       - run: docker build -t secops-api:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
   fs-scan:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
         with: {fetch-depth: 0}
       - uses: gitleaks/gitleaks-action@v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with: {scan-type: fs, scan-ref: ., severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
   infra:
     runs-on: ubuntu-latest
