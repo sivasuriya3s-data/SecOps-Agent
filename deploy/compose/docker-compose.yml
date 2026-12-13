@@ -57,6 +57,7 @@ services:
       SECOPS_NEO4J_PASSWORD: dev-neo4j-pass
       SECOPS_NATS_URL: nats://nats:4222
       SECOPS_WAZUH_URL: https://host.docker.internal:55000
+      SECOPS_WAZUH_VERIFY_TLS: "false"  # lab manager has a self-signed cert; keep true elsewhere
       SECOPS_WAZUH_USER: wazuh
       SECOPS_WAZUH_PASSWORD: wazuh  # Wazuh lab default, dev only
     ports: ["8000:8000"]

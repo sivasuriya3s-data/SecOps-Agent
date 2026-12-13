@@ -35,6 +35,52 @@ def list_audit(
         return [{"seq": r.seq, "actor": r.actor, "action": r.action, "hash": r.hash} for r in rows]
 
 
+@v1.get("/audit/export")
+def export_audit(
+    p: Annotated[Principal, Depends(require_role("auditor", "admin"))],
+) -> dict[str, object]:
+    """Whole tenant chain, re-verified on the way out, with an HMAC over the result so a later edit
+    of the exported file is detectable by whoever holds the key."""
+    import hashlib
+    import hmac
+    import json
+
+    from .audit import GENESIS
+    from .errors import ApiError
+
+    key = get_settings().audit_export_key
+    if not key:
+        raise ApiError(503, "export_disabled", "SECOPS_AUDIT_EXPORT_KEY is not set")
+    tag_tenant(str(p.tenant_id))
+    prev, ok = GENESIS, True
+    events = []
+    with tenant_session(p.tenant_id) as s:
+        for r in s.scalars(select(AuditEvent).order_by(AuditEvent.seq)):
+            payload = json.dumps(
+                [r.prev_hash, str(r.tenant_id), r.actor, r.action, r.detail], sort_keys=True
+            )
+            ok = (
+                ok
+                and r.prev_hash == prev
+                and hashlib.sha256(payload.encode()).hexdigest() == r.hash
+            )
+            prev = r.hash
+            events.append(
+                {
+                    "seq": r.seq,
+                    "actor": r.actor,
+                    "action": r.action,
+                    "detail": r.detail,
+                    "hash": r.hash,
+                }
+            )
+    body = json.dumps(
+        {"tenant_id": str(p.tenant_id), "chain_valid": ok, "events": events}, sort_keys=True
+    )
+    sig = hmac.new(key.encode(), body.encode(), hashlib.sha256).hexdigest()
+    return {"body": body, "hmac_sha256": sig, "chain_valid": ok, "count": len(events)}
+
+
 @v1.post("/audit/test-event", status_code=201)
 def add_event(p: Annotated[Principal, Depends(require_role("admin", "analyst"))]) -> dict[str, str]:
     """Phase 1 stand-in so the audit path is exercised end to end."""
@@ -72,7 +118,7 @@ def _wire_services(app: FastAPI) -> None:
     if st.wazuh_url:  # real EDR: containment goes through Wazuh active response
         from .connectors.wazuh import WazuhEdr
 
-        edr = WazuhEdr(st.wazuh_url, st.wazuh_user, st.wazuh_password)
+        edr = WazuhEdr(st.wazuh_url, st.wazuh_user, st.wazuh_password, verify=st.wazuh_verify_tls)
     app.state.executor = Executor(edr, FakeEnvironment())
     app.state.siem = FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}])
     app.state.tickets = FakeTicketing()
@@ -92,6 +138,14 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):  # type: ignore[no-untyped-def]
+        r = await call_next(request)
+        r.headers["X-Content-Type-Options"] = "nosniff"
+        r.headers["Cross-Origin-Resource-Policy"] = "same-site"
+        r.headers["Cache-Control"] = "no-store"
+        return r
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

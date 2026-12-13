@@ -1,7 +1,27 @@
-[22:22:56] attack launched on lab-host (cron persistence + staged downloader)
-[22:22:58] case 34594e42-9f22-4302-bf14-308bbb97195b opened; isolation proposed by containment, policy says: {'result': 'needs_approval', 'reasons': ['blast_radius_over_threshold']}
-[22:23:00] approver approved -> 200 {'status': 'executed'}
-[22:23:10] host really isolated (firewall rule present, egress blocked): True
-[22:23:11] rollback -> 200 {'status': 'rolled_back'}
-[22:23:17] host restored (rule gone, egress back): True
-[22:23:17] FLOW OK
+=== run 1
+[22:37:45] attack launched on lab-host (cron persistence + staged downloader)
+[22:37:48] case fcd232ce-412c-4642-b53f-114508ef0ae2 opened; isolation proposed by containment, policy says: {'result': 'needs_approval', 'reasons': ['blast_radius_over_threshold']}
+[22:37:49] approver approved -> 200 {'status': 'executed'}
+[22:37:59] host really isolated (firewall rule present, egress blocked): True
+[22:38:01] rollback -> 200 {'status': 'rolled_back'}
+[22:38:08] host restored (rule gone, egress back): True
+[22:38:08] FLOW OK
+exit=0
+=== run 2
+[22:38:13] attack launched on lab-host (cron persistence + staged downloader)
+[22:38:15] case 17afed22-aced-496d-9e9f-cb88faa6671f opened; isolation proposed by containment, policy says: {'result': 'needs_approval', 'reasons': ['blast_radius_over_threshold']}
+[22:38:16] approver approved -> 200 {'status': 'executed'}
+[22:38:26] host really isolated (firewall rule present, egress blocked): True
+[22:38:27] rollback -> 200 {'status': 'rolled_back'}
+[22:38:34] host restored (rule gone, egress back): True
+[22:38:34] FLOW OK
+exit=0
+=== run 3
+[22:38:39] attack launched on lab-host (cron persistence + staged downloader)
+[22:38:41] case 8df00d88-4743-43f4-979a-3b7b57ab5dd0 opened; isolation proposed by containment, policy says: {'result': 'needs_approval', 'reasons': ['blast_radius_over_threshold']}
+[22:38:42] approver approved -> 200 {'status': 'executed'}
+[22:38:52] host really isolated (firewall rule present, egress blocked): True
+[22:38:53] rollback -> 200 {'status': 'rolled_back'}
+[22:39:00] host restored (rule gone, egress back): True
+[22:39:00] FLOW OK
+exit=0

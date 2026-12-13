@@ -1,0 +1,1 @@
+bandit -ll (medium and above) on apps/api/src: no findings after fixing B501 (TLS verification disabled in the Wazuh client; now configurable, default on)
