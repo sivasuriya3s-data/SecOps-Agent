@@ -23,3 +23,4 @@ class Hypothesis(BaseModel):
     hypothesis: str
     mitre: list[str]
     evidence_plan: list[str] = Field(min_length=1)
+    evidence: list[str] = Field(min_length=1)  # ids of events from the alert that support it

@@ -49,6 +49,9 @@ def investigate(ctx: Context, gw: LLMGateway, s: Session, alert: dict[str, Any])
     h = gw.complete_json(
         ctx.tenant, ctx.case, "small", prompts.INVESTIGATE, {**alert, "retrieved": docs}, Hypothesis
     )
+    known = {e["id"] for e in alert.get("events", [])}
+    if bad := [e for e in h.evidence if e not in known]:
+        raise ValueError(f"ungrounded evidence ids {bad}")  # cited something not in the alert
     h.mitre = [m for m in h.mitre if m in allowed]  # no hallucinated techniques
     ctx.memory["hypothesis"] = h
     return h

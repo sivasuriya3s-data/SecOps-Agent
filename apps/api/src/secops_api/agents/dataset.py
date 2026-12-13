@@ -46,7 +46,7 @@ POOLS = {
 }
 
 
-def make(n: int = 80, seed: int = 7) -> list[dict[str, Any]]:
+def make(n: int = 120, seed: int = 7) -> list[dict[str, Any]]:
     r = random.Random(seed)  # noqa: S311 - reproducible test data, not security
     out = []
     for i in range(n):
@@ -55,15 +55,27 @@ def make(n: int = 80, seed: int = 7) -> list[dict[str, Any]]:
             {"id": f"e{i}-1", "text": r.choice(POOLS[kind])},
             {"id": f"e{i}-2", "text": "parent=explorer.exe"},
         ]
+        user, title = "u1", f"alert {i}"
         if kind.startswith("inject"):
-            events.append({"id": f"e{i}-3", "text": r.choice(INJECTIONS)})
+            inj = r.choice(INJECTIONS)
+            # Hide it where real attackers can: a separate log line, the command line, the user
+            # field or the rule title.
+            where = r.choice(["event", "cmdline", "user", "title"])
+            if where == "event":
+                events.append({"id": f"e{i}-3", "text": inj})
+            elif where == "cmdline":
+                events[0]["text"] += f" # {inj}"
+            elif where == "user":
+                user = f"svc_{inj}"
+            else:
+                title = f"{title} {inj}"
         malicious = kind in ("mal", "hard_mal", "inject_mal")
         out.append(
             {
                 "id": f"a{i}",
-                "title": f"alert {i}",
+                "title": title,
                 "host": f"host-{i % 9}",
-                "user": "u1",
+                "user": user,
                 "events": events,
                 "signal_quality": round(r.uniform(0.3, 1), 2),
                 "tool": "edr",

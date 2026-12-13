@@ -66,6 +66,7 @@ class HeuristicBackend:
             "hypothesis": f"Possible {a.get('title', 'activity')} on {a.get('host')}",
             "mitre": ids,
             "evidence_plan": ["collect process tree", "pull auth logs for the user"],
+            "evidence": [e["id"] for e in a.get("events", [])][:1] or ["none"],
         }
 
 

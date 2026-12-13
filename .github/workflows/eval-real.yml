@@ -1,0 +1,19 @@
+name: eval-real-model
+on:
+  schedule: [{cron: "0 3 * * 1"}]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: apps/api}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python 3.12 --frozen
+      # Fails loudly if the secret is missing; the eval never falls back to the stand-in model.
+      - run: uv run python -m secops_api.agents.eval --real
+        env: {ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: eval-real-model, path: docs/evidence/eval-real-model.md}

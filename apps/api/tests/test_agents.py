@@ -149,6 +149,7 @@ def test_investigator_mitre_ids_come_from_retrieval(tenant: Any) -> None:
             return {
                 "hypothesis": "h",
                 "evidence_plan": ["step"],
+                "evidence": [a["events"][0]["id"]],
                 "mitre": ["T9999", *[c["doc_id"] for c in a["retrieved"][:1]]],
             }
 
@@ -159,6 +160,20 @@ def test_investigator_mitre_ids_come_from_retrieval(tenant: Any) -> None:
         a["title"] = "credential dumping lsass"
         h = rt.run(tid, "a1", "investigator", lambda c: investigate(c, gw, s, a))
     assert h.mitre == ["T1003"]
+
+
+def test_investigator_rejects_evidence_ids_not_in_the_alert(tenant: Any) -> None:
+    tid, eng = tenant
+
+    class Invents(HeuristicBackend):
+        def _investigate(self, a):  # type: ignore[no-untyped-def]
+            return {"hypothesis": "h", "evidence_plan": ["s"], "mitre": [], "evidence": ["e999"]}
+
+    with tenant_session(tid, eng) as s:
+        load(s, tid)
+        gw, rt = LLMGateway(Invents()), AgentRuntime()
+        with pytest.raises(ValueError, match="ungrounded"):
+            rt.run(tid, "a2", "investigator", lambda c: investigate(c, gw, s, alert("x")))
 
 
 def test_dataset_is_reproducible_and_labelled() -> None:

@@ -10,7 +10,7 @@ MALICIOUS = {
     r"comsvcs.*minidump": 0.9,
     r"recoveryenabled\s+no": 0.8,
     r"certutil.*-urlcache": 0.6,
-    r"net\s+user\s+\S+\s+/add": 0.6,
+    r"net\s+user\s+\S+(\s+\S+)?\s+/add": 0.6,
     r"\.locked\b": 0.6,
     r"downloadstring": 0.5,
     r"frombase64string": 0.5,
