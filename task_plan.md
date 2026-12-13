@@ -4,7 +4,7 @@
 Build the multi-tenant, governed-agent SecOps platform in 8 phases; stop and report after each, start the next only on "go".
 
 ## Next Step
-User reviews branch phase-1-foundation, installs Docker to run the unverified exit checks, then says "go" for Phase 2.
+User reviews branch phase-1-foundation, checks the CI run on GitHub, then says "go" for Phase 2.
 
 ## Current Phase
 Phase 1 (built, partly unverified)

@@ -12,6 +12,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from .settings import get_settings
 
+log = logging.getLogger("secops.request")
 tenant_ctx: ContextVar[str | None] = ContextVar("tenant_id", default=None)
 
 
@@ -51,3 +52,4 @@ def tag_tenant(tenant_id: str) -> None:
     """Put tenant_id on the log context and the current span."""
     tenant_ctx.set(tenant_id)
     trace.get_current_span().set_attribute("tenant_id", tenant_id)
+    log.info("request authenticated")

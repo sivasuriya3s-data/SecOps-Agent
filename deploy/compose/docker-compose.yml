@@ -24,7 +24,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     volumes: ["./keycloak/secops-realm.json:/opt/keycloak/data/import/secops-realm.json:ro"]
-    ports: ["8080:8080"]
+    ports: ["8180:8080"]
     depends_on: {postgres: {condition: service_healthy}}
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: x\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\"UP\"' <&3"]
@@ -40,7 +40,7 @@ services:
     build: {context: ../../apps/api}
     environment:
       SECOPS_DATABASE_URL: postgresql+psycopg://secops_app:secops_app@postgres:5432/secops
-      SECOPS_OIDC_ISSUER: http://localhost:8080/realms/secops
+      SECOPS_OIDC_ISSUER: http://localhost:8180/realms/secops
       SECOPS_OIDC_JWKS_URL: http://keycloak:8080/realms/secops/protocol/openid-connect/certs
       SECOPS_OTLP_ENDPOINT: http://otel-collector:4318
     ports: ["8000:8000"]
@@ -62,4 +62,4 @@ services:
     image: grafana/grafana:11.3.0
     environment: {GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer}
     volumes: ["./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro"]
-    ports: ["3000:3000"]
+    ports: ["3300:3000"]

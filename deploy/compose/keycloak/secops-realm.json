@@ -41,7 +41,9 @@
       },
       "realmRoles": [
         "admin"
-      ]
+      ],
+      "firstName": "Admin",
+      "lastName": "Demo"
     },
     {
       "username": "analyst",
@@ -62,7 +64,9 @@
       },
       "realmRoles": [
         "analyst"
-      ]
+      ],
+      "firstName": "Analyst",
+      "lastName": "Demo"
     },
     {
       "username": "approver",
@@ -83,7 +87,9 @@
       },
       "realmRoles": [
         "approver"
-      ]
+      ],
+      "firstName": "Approver",
+      "lastName": "Demo"
     },
     {
       "username": "auditor",
@@ -104,7 +110,9 @@
       },
       "realmRoles": [
         "auditor"
-      ]
+      ],
+      "firstName": "Auditor",
+      "lastName": "Demo"
     },
     {
       "username": "readonly",
@@ -125,7 +133,9 @@
       },
       "realmRoles": [
         "read-only"
-      ]
+      ],
+      "firstName": "Readonly",
+      "lastName": "Demo"
     }
   ],
   "clients": [
