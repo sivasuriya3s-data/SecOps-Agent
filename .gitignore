@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+*.tfstate*
+.terraform/
+.planning/
+hello.txt
