@@ -65,9 +65,8 @@ def test_case_list_detail_and_roles(wb: Any) -> None:
     assert d["case"]["confidence"] == "High" and d["timeline"][0]["kind"] == "created"
     assert d["actions"][0]["status"] == "pending_approval"
     assert c.get(f"/api/v1/cases/{uuid4()}", headers=h(token(tid, ["analyst"]))).status_code == 404
-    assert (
-        c.get("/api/v1/cases", headers=h(token(uuid4(), ["analyst"]))).json() == []
-    )  # tenant scope
+    # unknown tenant is refused outright
+    assert c.get("/api/v1/cases", headers=h(token(uuid4(), ["analyst"]))).status_code == 403
     assert c.get("/api/v1/cases").status_code == 401
 
 

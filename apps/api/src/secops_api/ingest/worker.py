@@ -107,8 +107,9 @@ def open_case(
             return
         cid = cases.create_from_alert(s, tid, "wazuh-shipper", alert)
         verdict = triage_case(s, tid, cid, alert, gw or make_gateway())
-        if verdict != "false_positive" and orch is not None:
-            # The agent only proposes. OPA decides, and a human approves in the workbench.
+        cfg = s.execute(text("SELECT config FROM tenants WHERE id=:i"), {"i": tid}).scalar() or {}
+        if verdict != "false_positive" and orch is not None and cfg.get("auto_propose", True):
+            # Per-tenant flag `auto_propose` (default on). The agent only proposes. OPA decides, and a human approves in the workbench.
             orch.propose_action(
                 s,
                 tid,

@@ -40,7 +40,11 @@ Real-service tests need WSL Docker. Start services, then export the env vars sho
 | Signed audit export | real: chain re-verified on export, HMAC-SHA256 over the body (shared-secret signature, not a public-key one) | `pytest tests/test_rbac_matrix.py -k signed` | passed |
 | SAST | bandit medium+: one high finding (TLS verification off in the Wazuh client), fixed; clean after | `uv run --with bandit bandit -r src -ll` | docs/evidence/sast-bandit.txt |
 | DAST (OWASP ZAP api-scan, unauthenticated, 118 passive/active rules) | 0 FAIL, 2 WARN (missing X-Content-Type-Options and Cross-Origin-Resource-Policy headers) -> fixed with a middleware and a test; **not rescanned after the fix**. Unauthenticated, so protected routes only answered 401: no authenticated fuzzing | `docker run ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi` | docs/evidence/dast-zap.md |
-| Tenant lifecycle, SSO per tenant, API keys, feature flags, Grafana dashboards, SBOM/Cosign, Helm on k3d, rolling upgrade, pod kill | **not built / not run** | - | - |
+| Tenant lifecycle (create/suspend/resume/delete via admin CLI, audit kept, purge date scheduled) | **real** (purge job not built; owner-DB CLI, no API) | `uv run pytest tests/test_tenant_lifecycle.py` | test output |
+| API keys (scoped, rotate, revoke, expiry, cross-tenant replay refused, suspended tenant refused) | **real** (rotation has no overlap window) | `uv run pytest tests/test_tenant_lifecycle.py` | test output |
+| Per-tenant feature flag `auto_propose`, usage report | **real** (usage not billed or exported) | `uv run pytest tests/test_tenant_flags.py` | test output |
+| SBOM (anchore/sbom-action in CI, uploaded artifact) | **unverified** until CI runs; Cosign signing not configured | CI run on `phase-13-enterprise` | - |
+| SSO per tenant, Grafana dashboards/alerts, Helm on k3d, rolling upgrade, pod kill | **not built / not run** | - | - |
 | `make demo`, DEMO.md | parts run (flow script 3/3); the single command was NOT run from a clean machine | `make demo` | docs/DEMO.md |
 | Measured results vs manual baseline | **not done**: no manual baseline exists. Only platform timings (2 to 3 s alert to case) are published | - | docs/DEMO.md |
 | Video, deck, diagram set, one-pager | **not made** | - | - |

@@ -87,5 +87,6 @@ def test_audit_is_tenant_scoped_over_http(client):  # type: ignore[no-untyped-de
     assert c.post("/api/v1/audit/test-event", headers=h(token(tid, ["admin"]))).status_code == 201
     rows = c.get("/api/v1/audit", headers=h(token(tid, ["auditor"]))).json()
     assert len(rows) == 1
-    # A valid token for a tenant with no data (or no tenant row) sees nothing.
-    assert c.get("/api/v1/audit", headers=h(token(other, ["auditor"]))).json() == []
+    # A valid token for a tenant that does not exist is refused outright.
+    r = c.get("/api/v1/audit", headers=h(token(other, ["auditor"])))
+    assert r.status_code == 403 and "suspended or deleted" in r.json()["detail"]
