@@ -5,6 +5,7 @@ from collections import defaultdict
 from threading import Lock
 
 from .errors import ApiError
+from .settings import get_settings
 
 
 class TenantLimiter:
@@ -27,4 +28,4 @@ class TenantLimiter:
             self.usage[tenant] += 1
 
 
-limiter = TenantLimiter()
+limiter = TenantLimiter(get_settings().rate_limit_rps, get_settings().rate_limit_burst)

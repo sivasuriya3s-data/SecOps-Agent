@@ -1,0 +1,13 @@
+﻿before: audit_log=43 cases=4 evidence_custody=21 events=1 
+audit rows=43 broken=0 []
+BACKUP ok
+DROP DATABASE
+DESTROYED
+CREATE DATABASE
+RESTORED
+OK   audit_log 43
+OK   cases 4
+OK   evidence_custody 21
+OK   events 1
+audit rows=43 broken=0 []
+DRILL PASSED

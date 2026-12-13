@@ -106,10 +106,13 @@ def opa_url() -> Iterator[str]:
 
 def _docker_service(name: str, args: list[str], url: str, health: str):  # type: ignore[no-untyped-def]
     """Run a container inside WSL for the test session; yields url or skips."""
+    import shutil
     import time
 
     import httpx
 
+    if not shutil.which("wsl"):
+        pytest.skip("no WSL; set the service env var instead")
     proc = subprocess.Popen(
         ["wsl", "docker", "run", "--rm", "--name", name, *args],
         stdout=subprocess.DEVNULL,

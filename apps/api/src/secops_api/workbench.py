@@ -195,6 +195,30 @@ def translate(body: NL, p: P) -> dict[str, object]:
     return queries.translate(body.text)
 
 
+class Ingest(BaseModel):
+    raw: dict[str, Any]
+
+
+@router.post("/ingest/{source}", status_code=202)
+async def ingest(
+    source: str,
+    body: Ingest,
+    request: Request,
+    p: Annotated[Principal, Depends(require_role("admin", "analyst"))],
+) -> dict[str, str]:
+    """Raw event -> NATS JetStream (tenant-scoped subject). The worker parses and stores it."""
+    from .ingest.bus import NatsBus
+
+    tag_tenant(str(p.tenant_id))
+    if not request.app.state.nats_url:
+        raise ApiError(503, "bus_unavailable", "Event bus is not configured")
+    await NatsBus(request.app.state.nats_url).publish(
+        f"t.{p.tenant_id}.raw.{source}",
+        {"tenant": str(p.tenant_id), "source": source, "raw": body.raw},
+    )
+    return {"status": "queued"}
+
+
 @router.post("/query/run")
 def run_query(
     body: RunQ, request: Request, p: Annotated[Principal, Depends(require_role("admin", "analyst"))]

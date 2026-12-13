@@ -1,6 +1,6 @@
 name: ci
 on:
-  push: {branches: [main]}
+  push: {branches: ['**']}
   pull_request:
 permissions: {contents: read}
 jobs:
@@ -15,19 +15,30 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker run -d --name opa -p 8181:8181 -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest run --server /policy
+      - run: docker run -d --name opa -p 8181:8181 -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest run --server --addr 0.0.0.0:8181 /policy
       - run: docker run --rm -v ${{ github.workspace }}/policy:/policy openpolicyagent/opa:latest test /policy
+      - name: backing services (real Neo4j, NATS JetStream, S3 with Object Lock)
+        run: |
+          docker run -d -p 7687:7687 -e NEO4J_AUTH=neo4j/dev-neo4j-pass neo4j:5
+          docker run -d -p 4222:4222 nats:2 -js
+          docker run -d -p 7233:7233 temporalio/temporal:latest server start-dev --ip 0.0.0.0
+          docker run -d -p 8333:8333 chrislusf/seaweedfs server -s3 -dir=/data
+          sleep 45
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --python 3.12 --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - run: uv run python -m secops_api.agents.eval
-      - run: uvx pip-audit --skip-editable || true  # advisory until baseline is triaged
-      - run: uv run pytest -q
-        env: {OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
+      - run: uv export --no-hashes --frozen -q > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt --disable-pip --no-deps
+      - name: pytest
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run pytest -q -ra --tb=line 2>&1 | tee out.txt || { grep -E '^(FAILED|ERROR)|Error' out.txt | head -20 | sed 's/^/::error::/'; exit 1; }
+        env: {TEMPORAL_ADDRESS: "localhost:7233", NEO4J_URL: "bolt://localhost:7687", NEO4J_PASSWORD: dev-neo4j-pass, NATS_URL: "nats://localhost:4222", S3_ENDPOINT: "http://localhost:8333", OPA_URL: "http://localhost:8181", TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/postgres"}
       - run: docker build -t secops-api:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
   fs-scan:
     runs-on: ubuntu-latest
@@ -36,7 +47,7 @@ jobs:
         with: {fetch-depth: 0}
       - uses: gitleaks/gitleaks-action@v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with: {scan-type: fs, scan-ref: ., severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
   infra:
     runs-on: ubuntu-latest
