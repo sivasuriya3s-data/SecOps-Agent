@@ -1,8 +1,8 @@
 import "./globals.css";
-export const metadata = { title: "SecOps Workbench" };
+export const metadata = { title: "SecOps Workbench", description: "Governed autonomous security operations" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <body>{children}</body>
     </html>
   );

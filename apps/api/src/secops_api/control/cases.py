@@ -89,7 +89,10 @@ def transition(s: Session, tid: UUID, case_id: UUID, actor: str, to: str) -> Non
 
 
 def list_cases(s: Session, status: str | None = None) -> list[dict[str, Any]]:
-    q = "SELECT id,title,severity,status,confidence,score,host,sla_due,llm_cost_usd FROM cases"
+    q = (
+        "SELECT id,title,severity,status,confidence,score,host,sla_due,llm_cost_usd,created_at,"
+        "verdict->>'verdict' AS verdict FROM cases"
+    )
     rows = (
         s.execute(
             text(

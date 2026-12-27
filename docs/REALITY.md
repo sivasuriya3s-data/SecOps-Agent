@@ -44,6 +44,9 @@ Real-service tests need WSL Docker. Start services, then export the env vars sho
 | API keys (scoped, rotate, revoke, expiry, cross-tenant replay refused, suspended tenant refused) | **real** (rotation has no overlap window) | `uv run pytest tests/test_tenant_lifecycle.py` | test output |
 | Per-tenant feature flag `auto_propose`, usage report | **real** (usage not billed or exported) | `uv run pytest tests/test_tenant_flags.py` | test output |
 | SBOM (anchore/sbom-action in CI, uploaded artifact) | **unverified** until CI runs; Cosign signing not configured | CI run on `phase-13-enterprise` | - |
+| Workbench UI v2: overview with live pipeline counts and agent activity feed, incident queue with filters, incident page with reasoning path, rollback and approve/reject, audit trail with signed export, integrations status, Ctrl+K palette | **real** against the live stack (13/13 e2e incl. axe WCAG 2.2 AA scans) | `make workbench`, then the Playwright container run in `docs/evidence/e2e-workbench.txt` | `docs/evidence/e2e-workbench.txt`, `docs/screenshots/` |
+| `/metrics` stages, `/activity`, `/integrations` (connector mode reported as real / stand-in / off), audit list with time and detail | **real** | `uv run pytest tests/test_workbench.py` | test output |
+| Integrations in `make workbench` mode: SIEM search, ticketing, EDR and the language model are stand-ins | **mock** (labelled in the UI); Wazuh EDR is real only with `make stack` (sets `WAZUH_URL`) | - | - |
 | SSO per tenant, Grafana dashboards/alerts, Helm on k3d, rolling upgrade, pod kill | **not built / not run** | - | - |
 | `make demo`, DEMO.md | parts run (flow script 3/3); the single command was NOT run from a clean machine | `make demo` | docs/DEMO.md |
 | Measured results vs manual baseline | **not done**: no manual baseline exists. Only platform timings (2 to 3 s alert to case) are published | - | docs/DEMO.md |

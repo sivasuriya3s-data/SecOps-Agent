@@ -35,6 +35,7 @@ def list_cases(p: P, status: str | None = None) -> list[dict[str, Any]]:
                 "id": str(c["id"]),
                 "llm_cost_usd": float(c["llm_cost_usd"]),
                 "sla_due": c["sla_due"].isoformat(),
+                "created_at": c["created_at"].isoformat(),
             }
             for c in cases.list_cases(s, status)
         ]
@@ -215,8 +216,11 @@ def rollback(
     p: Annotated[Principal, Depends(require_role("admin", "approver"))],
 ) -> dict[str, str]:
     tag_tenant(str(p.tenant_id))
-    with tenant_session(p.tenant_id) as s:
-        request.app.state.executor.rollback(s, p.tenant_id, action_id, p.sub)
+    try:
+        with tenant_session(p.tenant_id) as s:
+            request.app.state.executor.rollback(s, p.tenant_id, action_id, p.sub)
+    except ValueError as e:  # not executed yet, or already rolled back
+        raise ApiError(409, "not_rollbackable", str(e)) from e
     return {"status": "rolled_back"}
 
 
@@ -252,6 +256,29 @@ def metrics(p: P) -> dict[str, Any]:
         by_status: dict[str, int] = dict(
             s.execute(text("SELECT status, count(*) FROM cases GROUP BY status")).all()
         )
+        by_severity = {
+            str(k): v
+            for k, v in s.execute(text("SELECT severity, count(*) FROM cases GROUP BY severity"))
+        }
+        pending = s.execute(
+            text("SELECT count(*) FROM actions WHERE status='pending_approval'")
+        ).scalar()
+        # Counts at each stage of the governed pipeline, for the overview flow.
+        stg = (
+            s.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM cases WHERE verdict IS NOT NULL) triaged,"
+                    " (SELECT count(*) FROM cases WHERE verdict->>'verdict' <> 'false_positive')"
+                    "   investigated,"
+                    " (SELECT count(*) FROM actions) policy_checked,"
+                    " (SELECT count(*) FROM actions WHERE status IN ('executed','rolled_back'))"
+                    "   contained,"
+                    " (SELECT count(*) FROM audit_log) audited"
+                )
+            )
+            .mappings()
+            .one()
+        )
     return {
         "volume": row["total"],
         "closed": row["closed"],
@@ -261,7 +288,67 @@ def metrics(p: P) -> dict[str, Any]:
         "actions_approved": a["approved"],
         "llm_cost_usd": float(row["cost"]),
         "by_status": by_status,
+        "by_severity": by_severity,
+        "pending_approvals": int(pending or 0),
+        "stages": {"ingested": row["total"], **dict(stg)},
     }
+
+
+@router.get("/activity")
+def activity(p: P, limit: int = 25) -> list[dict[str, Any]]:
+    """Latest agent, policy and human steps across all cases, newest first."""
+    with tenant_session(p.tenant_id) as s:
+        rows = (
+            s.execute(
+                text(
+                    "SELECT t.at, t.actor, t.kind, c.id AS case_id, c.title, c.severity "
+                    "FROM case_timeline t JOIN cases c ON c.id = t.case_id "
+                    "ORDER BY t.id DESC LIMIT :n"
+                ),
+                {"n": max(1, min(limit, 100))},
+            )
+            .mappings()
+            .all()
+        )
+    return [{**r, "at": r["at"].isoformat(), "case_id": str(r["case_id"])} for r in rows]
+
+
+@router.get("/integrations")
+def integrations(request: Request, p: P) -> list[dict[str, str]]:
+    """What each connector really is right now. 'mock' means a stand-in, never a live system."""
+    import os
+
+    from .connectors.fakes import FakeEdr
+
+    st = request.app.state
+    graph = type(st.orch.graph).__name__
+    real_llm = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return [
+        {"name": "Policy engine", "vendor": "Open Policy Agent", "mode": "real"},
+        {"name": "Case store", "vendor": "PostgreSQL (row-level security)", "mode": "real"},
+        {
+            "name": "Asset graph",
+            "vendor": "Neo4j" if graph == "Neo4jGraph" else "In-memory CMDB",
+            "mode": "real" if graph == "Neo4jGraph" else "mock",
+        },
+        {
+            "name": "EDR / containment",
+            "vendor": "In-memory EDR" if isinstance(st.executor.edr, FakeEdr) else "Wazuh",
+            "mode": "mock" if isinstance(st.executor.edr, FakeEdr) else "real",
+        },
+        {
+            "name": "Event bus",
+            "vendor": "NATS JetStream",
+            "mode": "real" if st.nats_url else "off",
+        },
+        {"name": "SIEM search", "vendor": "Sample SIEM", "mode": "mock"},
+        {"name": "Ticketing", "vendor": "Sample ticketing", "mode": "mock"},
+        {
+            "name": "Language model",
+            "vendor": "Claude via LiteLLM" if real_llm else "Rules-based stand-in",
+            "mode": "real" if real_llm else "mock",
+        },
+    ]
 
 
 class NL(BaseModel):
@@ -350,9 +437,5 @@ def case_graph(case_id: UUID, request: Request, p: P) -> dict[str, Any]:
     nodes = [{"id": host, "tier": g.tier(t, host), "root": True}] + [
         {"id": n, "tier": g.tier(t, n), "root": False} for n in br["reachable"]
     ]
-    edges = [
-        {"from": a, "to": b}
-        for a in [n["id"] for n in nodes]
-        for _, b in getattr(g, "out", {}).get((t, a), [])
-    ]
+    edges = [{"from": n["id"], "to": b} for n in nodes for b in g.neighbours(t, n["id"])]
     return {"nodes": nodes, "edges": edges, "tier0_reachable": br["tier0_reachable"]}

@@ -32,7 +32,18 @@ def list_audit(
     tag_tenant(str(p.tenant_id))
     with tenant_session(p.tenant_id) as s:
         rows = s.scalars(select(AuditEvent).order_by(AuditEvent.seq).limit(200)).all()
-        return [{"seq": r.seq, "actor": r.actor, "action": r.action, "hash": r.hash} for r in rows]
+        return [
+            {
+                "seq": r.seq,
+                "actor": r.actor,
+                "action": r.action,
+                "hash": r.hash,
+                "prev_hash": r.prev_hash,
+                "detail": r.detail,
+                "at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ]
 
 
 @v1.get("/audit/export")
@@ -109,12 +120,16 @@ def _wire_services(app: FastAPI) -> None:
         from .graph.store import Neo4jGraph
 
         g = Neo4jGraph(st.neo4j_url, "neo4j", st.neo4j_password or "")
-    if (csv := os.environ.get("SECOPS_CMDB_CSV")) and (
+    csv = os.environ.get("SECOPS_CMDB_CSV")
+    if csv and (
         tenant := os.environ.get("SECOPS_DEMO_TENANT")
     ):
         import_cmdb(g, tenant, Path(csv).read_text())
     app.state.orch = Orchestrator(OpaHttp(get_settings().opa_url), g)
-    edr: Any = FakeEdr({h: {} for h in ("web-1", "app-1", "dc-1")})
+    hosts = {"web-1", "app-1", "dc-1"}
+    if csv:  # every CMDB host is known to the stand-in EDR
+        hosts |= {ln.split(",")[0] for ln in Path(csv).read_text().splitlines()[1:] if ln}
+    edr: Any = FakeEdr({h: {} for h in hosts})
     if st.wazuh_url:  # real EDR: containment goes through Wazuh active response
         from .connectors.wazuh import WazuhEdr
 

@@ -1,4 +1,35 @@
-# Demo: attack to contained incident, then rollback (about 3 minutes live)
+# Demo guide
+
+## Part 1: Workbench walkthrough (about 8 minutes, no lab needed)
+
+Start it fresh (WSL with Docker, from the repo root): `make workbench`. Wait until
+`docker logs secops-seed-1` prints `seeded` (about 2 minutes on a laptop), then open http://localhost:3001.
+The seed runs 11 synthetic alerts through the real pipeline: triage, investigation, evidence collection,
+the OPA policy gate and containment. The verdicts, actions and audit entries all come from that run.
+Sign-in buttons for the demo accounts are on the login page (development realm only).
+
+| Step | Sign in as | Click | Say |
+|---|---|---|---|
+| 1 | `analyst` | Login page | "Humans govern, machines execute." Keycloak OIDC; every role sees a different product. |
+| 2 | | **Overview** | The pipeline strip shows real counts at each stage: ingest, triage, investigate, policy gate, contain, audit. Agents resolved most incidents; the actions that need a human wait in the approval queue. |
+| 3 | | **Live agent activity** | Agents, policy and people, each labelled. Nothing is anonymous. |
+| 4 | | Press **Ctrl+K**, type `LSASS`, Enter | Jump straight to an incident. |
+| 5 | | Incident page, **Agent reasoning path** | Tiered triage: the guard and rules run first for free; models only when needed. The stage that decided is highlighted. Cost per incident is in Details. |
+| 6 | | **Attack graph** | Blast radius from the CMDB graph. When a Tier-0 crown jewel is reachable, broad automatic actions are blocked. |
+| 7 | | **Incidents**, open *Encoded PowerShell on dc-1* | Tier-0 host: the policy **denied** automatic isolation. Safe by default. |
+| 8 | | **Approvals** | The analyst sees the request but cannot approve it: separation of duties. |
+| 9 | `approver` | **Approvals**, *Approve patch* | The policy re-checks and the action runs. Every decision is audited. |
+| 10 | | *Credential dumping on web-1*, **Roll back** on `isolate_host` | Every containment action is reversible. |
+| 11 | `auditor` | **Audit trail**, *Export signed copy* | The hash chain is re-verified on export and signed with an HMAC. |
+| 12 | | **Integrations** | What is live and what is a stand-in, said plainly. |
+
+Honest limits to say out loud if asked: the language model is the rules-based stand-in unless an
+`ANTHROPIC_API_KEY` is configured; SIEM search, ticketing and the EDR are stand-ins in this mode (the
+Integrations page says so); the data is synthetic. Part 2 shows the real Wazuh EDR path.
+
+Reset between rehearsals with `make workbench` again (approvals and rollbacks change the data).
+
+## Part 2: attack to contained incident, then rollback (about 3 minutes live)
 
 Everything below ran for real on the lab: Wazuh manager and agent, Keycloak, OPA, NATS, Neo4j, Postgres.
 Triage uses the heuristic stand-in model unless `ANTHROPIC_API_KEY` is set; the case timeline names the backend.
@@ -17,7 +48,7 @@ Triage uses the heuristic stand-in model unless `ANTHROPIC_API_KEY` is set; the 
 | 0:30 | Approvals page: isolate `lab-host`, reason `blast_radius_over_threshold` | OPA says a human must decide because the host can reach other assets |
 | 0:45 | Approve as `approver` | requester is the agent, approver is a person; the policy checks they differ |
 | 0:50 | Terminal: firewall rule present, egress blocked, manager link still up | real containment through Wazuh active response |
-| 1:30 | Call rollback (API only, no UI button yet) (`POST /api/v1/approvals/{id}/rollback`) | compensation restores the host |
+| 1:30 | Incident page: **Roll back** on the isolation | compensation restores the host |
 | 2:00 | Case narrative (`/cases/{id}/narrative`) and the audit export | grounded story; hash-chained audit with an HMAC |
 
 ## If something fails

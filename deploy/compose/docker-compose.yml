@@ -56,10 +56,11 @@ services:
       SECOPS_RATE_LIMIT_BURST: ${RATE_BURST:-60}
       SECOPS_NEO4J_PASSWORD: dev-neo4j-pass
       SECOPS_NATS_URL: nats://nats:4222
-      SECOPS_WAZUH_URL: https://host.docker.internal:55000
+      SECOPS_WAZUH_URL: ${WAZUH_URL:-}  # set by `make stack` when the Wazuh lab runs; empty = stand-in EDR
       SECOPS_WAZUH_VERIFY_TLS: "false"  # lab manager has a self-signed cert; keep true elsewhere
       SECOPS_WAZUH_USER: wazuh
       SECOPS_WAZUH_PASSWORD: wazuh  # Wazuh lab default, dev only
+      SECOPS_AUDIT_EXPORT_KEY: dev-only-audit-export-key  # dev only; production reads it from OpenBao
     ports: ["8000:8000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["./demo:/demo:ro"]

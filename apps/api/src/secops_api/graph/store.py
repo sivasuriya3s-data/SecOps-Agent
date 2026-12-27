@@ -11,6 +11,7 @@ class GraphStore(Protocol):
     def add_edge(self, tenant: str, src: str, rel: str, dst: str) -> None: ...
     def tier(self, tenant: str, name: str) -> int | None: ...
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]: ...
+    def neighbours(self, tenant: str, name: str) -> list[str]: ...
 
 
 class InMemoryGraph:
@@ -28,6 +29,9 @@ class InMemoryGraph:
     def tier(self, tenant: str, name: str) -> int | None:
         n = self.nodes.get((tenant, name))
         return n["tier"] if n else None
+
+    def neighbours(self, tenant: str, name: str) -> list[str]:
+        return [d for _, d in self.out.get((tenant, name), [])]
 
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]:
         """Everything reachable from host over any edge (depth-limited), tenant-scoped."""
@@ -84,6 +88,14 @@ class Neo4jGraph:
     def tier(self, tenant: str, name: str) -> int | None:
         r = self._run("MATCH (a:Asset {tenant:$t,name:$n}) RETURN a.tier AS tier", t=tenant, n=name)
         return r[0]["tier"] if r else None
+
+    def neighbours(self, tenant: str, name: str) -> list[str]:
+        r = self._run(
+            "MATCH (:Asset {tenant:$t,name:$n})-[:REL]->(b:Asset {tenant:$t}) RETURN b.name AS n",
+            t=tenant,
+            n=name,
+        )
+        return [x["n"] for x in r]
 
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]:
         r = self._run(
