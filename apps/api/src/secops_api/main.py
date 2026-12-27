@@ -121,9 +121,7 @@ def _wire_services(app: FastAPI) -> None:
 
         g = Neo4jGraph(st.neo4j_url, "neo4j", st.neo4j_password or "")
     csv = os.environ.get("SECOPS_CMDB_CSV")
-    if csv and (
-        tenant := os.environ.get("SECOPS_DEMO_TENANT")
-    ):
+    if csv and (tenant := os.environ.get("SECOPS_DEMO_TENANT")):
         import_cmdb(g, tenant, Path(csv).read_text())
     app.state.orch = Orchestrator(OpaHttp(get_settings().opa_url), g)
     hosts = {"web-1", "app-1", "dc-1"}
