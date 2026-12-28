@@ -26,7 +26,7 @@ function Integrations({ admin }: { admin: boolean }) {
       <PageHeader title="Integrations"
         desc={`What this deployment is connected to. ${real} of ${items.length} are live.`} />
       {admin && <p className="-mt-3 mb-5"><Link href="/settings#connectors" className="text-link underline">Manage connectors</Link></p>}
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {items.map((i) => {
           const m = MODE[i.mode];
           return (

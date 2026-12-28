@@ -8,5 +8,12 @@ export async function a11y(page: Page) {
 }
 
 export async function noSidewaysScroll(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const wide = await page.evaluate(() => {
+    if (document.documentElement.scrollWidth <= window.innerWidth) return [];
+    const clipped = (e: Element | null): boolean => !!e && e !== document.body && (/auto|scroll|hidden/.test(getComputedStyle(e).overflowX) || clipped(e.parentElement));
+    const found = [...document.querySelectorAll("main *, header *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !clipped(e.parentElement))
+      .slice(0, 4).map((e) => `${location.pathname}: ${e.tagName} ${e.getAttribute("class")} "${e.textContent?.slice(0, 40)}"`);
+    return found.length ? found : [`${location.pathname}: the page scrolls sideways`];
+  });
+  expect(wide).toEqual([]);
 }

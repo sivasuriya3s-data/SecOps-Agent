@@ -40,7 +40,7 @@ function Overview({ s }: { s: Session }) {
     <div className="space-y-5">
       {err && <ErrorBox msg={`Showing the last known state. ${err}`} />}
       <section aria-labelledby="lead-h" className="lead rounded-2xl border border-hairline p-5 shadow-panel md:p-7">
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <div className="flex flex-col">
             <h1 id="lead-h" className="text-2xl font-semibold tracking-tight">Security overview</h1>
             <p className="mt-3 max-w-prose text-base text-muted">
@@ -69,7 +69,7 @@ function Overview({ s }: { s: Session }) {
         { label: "AI cost", value: `$${m.llm_cost_usd.toFixed(2)}`, hint: "all time" },
       ]} />
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Needs attention" id="att-h" className="lg:col-span-2" action={<Link href="/incidents" className="inline-flex items-center gap-1 text-link hover:underline">All incidents {ARROW}</Link>}>
           {open.length === 0 ? <Empty title="All clear" hint={m.volume ? "No open incidents." : "Incidents appear here once a connected tool sends an alert."} /> : (
             <ul className="-my-2 divide-y divide-hairline">
@@ -88,7 +88,7 @@ function Overview({ s }: { s: Session }) {
         <Card title="Live activity" id="feed-h"><ActivityFeed items={feed} /></Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Incidents by severity" id="sev-h">{m.volume ? <SeverityBar by={m.by_severity} /> : <Empty title="No incidents" hint="Nothing has been scored yet." />}</Card>
         <Card title="Approval queue" id="aq-h" className="lg:col-span-2" action={reviews && <Link href="/approvals" className="inline-flex items-center gap-1 text-link hover:underline">Open inbox {ARROW}</Link>}>
           {!reviews ? <p className="text-muted">Your role does not review approvals.</p> : appr.length === 0 ? <Empty title="Nothing waiting" hint="Actions that need a person appear here." /> : (

@@ -126,7 +126,7 @@ export function Button({ variant = "secondary", className = "", ...p }: React.Bu
 
 /** Horizontally scrollable table container that keyboard users can focus and scroll. */
 export function TableWrap({ label, children, className = "rounded-xl border border-hairline bg-surface" }: { label: string; children: React.ReactNode; className?: string }) {
-  return <div role="region" aria-label={label} tabIndex={0} className={`overflow-x-auto ${className}`}>{children}</div>;
+  return <div role="region" aria-label={label} tabIndex={0} className={`relative overflow-x-auto ${className}`}>{children}</div>;
 }
 
 export const FIELD = "h-9 rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink placeholder:text-faint";

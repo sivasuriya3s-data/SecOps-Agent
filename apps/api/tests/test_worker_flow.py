@@ -204,7 +204,9 @@ def test_maintenance_and_purge_remove_only_what_is_due(tenant: Any, pg_urls: Any
         c.execute(ins, {"t": keep})  # default retention is a year
     assert admin.maintenance(own) >= 1
     with create_engine(own).connect() as c:
-        left = c.execute(text("SELECT tenant_id FROM events WHERE tenant_id IN (:a,:b)"), {"a": gone, "b": keep})
+        left = c.execute(
+            text("SELECT tenant_id FROM events WHERE tenant_id IN (:a,:b)"), {"a": gone, "b": keep}
+        )
         assert [r[0] for r in left] == [keep]
     w.open_case(eng, gone, case_alert(gone), None, rules())
     admin.set_status(gone, "deleted", own)

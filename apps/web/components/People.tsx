@@ -37,7 +37,7 @@ export function PersonFields({ p, set }: { p: NewPerson; set: (p: NewPerson) => 
     </label>
   );
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {f("first_name", "First name")}{f("last_name", "Last name")}
       {f("username", "User name", { pattern: "[A-Za-z0-9._\\-]{2,60}", title: "2 to 60 letters, digits, dots, dashes or underscores" })}
       {f("email", "Email", { type: "email", maxLength: 254 })}

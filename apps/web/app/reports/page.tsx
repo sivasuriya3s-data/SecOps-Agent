@@ -63,7 +63,7 @@ function Reports() {
             </TableWrap>
           </details>
         </Card>
-        <div className="grid gap-5 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <Card title="By severity" id="r-sev"><SeverityBar by={Object.fromEntries(r.severity.map((x) => [x.name, x.n]))} /></Card>
           <Card title="Busiest hosts (alerts)" id="r-hosts">{r.hosts.length ? <Bars rows={r.hosts} mono /> : <p className="text-muted">No alert named a host.</p>}</Card>
           <Card title="Response actions" id="r-act">{r.actions.length ? <Bars rows={r.actions.map((x) => ({ ...x, name: human(x.name) }))} /> : <p className="text-muted">No actions in this period.</p>}</Card>

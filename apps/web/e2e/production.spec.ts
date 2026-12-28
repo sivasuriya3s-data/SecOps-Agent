@@ -51,9 +51,10 @@ let approver: Page;
 let key = "";
 let approverLogin = "";
 const HOST = "web-1";
+const RUN = Date.now().toString(36); // names are unique on a server, so each run brings its own
 
 test.beforeAll(async ({ browser }) => {
-  const ctx = { baseURL: URL_, ignoreHTTPSErrors: true };
+  const ctx = { baseURL: URL_, ignoreHTTPSErrors: true, colorScheme: "dark" as const }; // light is checked on its own below
   admin = await (await browser.newContext(ctx)).newPage();
   approver = await (await browser.newContext(ctx)).newPage();
 });
@@ -127,7 +128,7 @@ test("analyst works the case; nothing runs before a person approves", async () =
   await expect(row).toContainText("pending approval");
   await admin.getByRole("button", { name: "Assign to me" }).click();
   await expect(admin.getByText(/^Assigned to/)).toBeVisible();
-  await admin.getByLabel("Note").fill("User confirms this was not them.");
+  await admin.getByLabel("Note", { exact: true }).fill("User confirms this was not them.");
   await admin.getByRole("button", { name: "Add note" }).click();
   await expect(admin.getByText("User confirms this was not them.").last()).toBeVisible();
   await admin.getByRole("button", { name: "Close incident" }).click();
@@ -145,12 +146,12 @@ test("admin invites an approver from the Team page", async () => {
   const dlg = admin.getByRole("dialog", { name: "Add a person" });
   await dlg.getByLabel("First name").fill("Ravi");
   await dlg.getByLabel("Last name").fill("Kumar");
-  await dlg.getByLabel("User name").fill("ravi");
-  await dlg.getByLabel("Email").fill("ravi@example.test");
+  await dlg.getByLabel("User name").fill(`ravi-${RUN}`);
+  await dlg.getByLabel("Email").fill(`ravi-${RUN}@example.test`);
   await dlg.getByLabel("Approver").check();
   await a11y(admin);
   await dlg.getByRole("button", { name: "Add person" }).click();
-  approverLogin = `ravi:${await admin.getByTestId("temp-password").innerText()}`;
+  approverLogin = `ravi-${RUN}:${await admin.getByTestId("temp-password").innerText()}`;
   await expect(admin.getByRole("row", { name: /Ravi Kumar/ })).toContainText("Invited");
   await expect(admin.getByRole("row", { name: /\(you\)/ }).getByRole("button")).toHaveCount(0); // no locking yourself out
   await a11y(admin);
@@ -166,7 +167,8 @@ test("approver decides; with no EDR the failure is stated, not hidden", async ()
 });
 
 test("admin closes the case and the audit trail is intact", async () => {
-  await admin.reload();
+  await admin.getByRole("link", { name: "Incidents", exact: true }).click();
+  await admin.getByRole("link", { name: "Credential dumping" }).click();
   await expect(admin.getByRole("row", { name: /isolate_host/ })).toContainText("no EDR is connected");
   await admin.getByRole("button", { name: "Close incident" }).click();
   await admin.getByLabel("What happened").fill("Host reimaged by hand.");
@@ -201,24 +203,24 @@ test("operator sees a healthy platform, backs up, and adds then suspends a custo
 
   await admin.getByRole("button", { name: "Add customer" }).click();
   const dlg = admin.getByRole("dialog", { name: "Add a customer" });
-  await dlg.getByLabel("Organisation").fill("Globex");
+  await dlg.getByLabel("Organisation").fill(`Globex ${RUN}`);
   await dlg.getByLabel("First name").fill("Hank");
   await dlg.getByLabel("Last name").fill("S");
-  await dlg.getByLabel("User name").fill("hank");
-  await dlg.getByLabel("Email").fill("hank@globex.test");
+  await dlg.getByLabel("User name").fill(`hank-${RUN}`);
+  await dlg.getByLabel("Email").fill(`hank-${RUN}@globex.test`);
   await dlg.getByRole("button", { name: "Add customer" }).click();
   const temp = await admin.getByTestId("temp-password").innerText();
 
   const hank = await (await admin.context().browser()!.newContext({ baseURL: URL_, ignoreHTTPSErrors: true })).newPage();
-  await firstLogin(hank, `hank:${temp}`);
+  await firstLogin(hank, `hank-${RUN}:${temp}`);
   await expect(hank.getByText("All clear")).toBeVisible(); // a new customer sees none of the first one's data
   await expect(hank.getByRole("link", { name: "Platform" })).toHaveCount(0);
   await hank.getByRole("link", { name: "Team" }).click();
   await expect(hank.getByRole("row")).toHaveCount(2); // the header and Hank
 
-  await admin.getByRole("button", { name: "Suspend Globex" }).click();
+  await admin.getByRole("button", { name: `Suspend Globex ${RUN}` }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Suspend customer" }).click();
-  await expect(admin.getByRole("row", { name: /Globex/ })).toContainText("suspended");
+  await expect(admin.getByRole("row", { name: new RegExp(`Globex ${RUN}`) })).toContainText("suspended");
   await hank.reload();
   await expect(hank.getByRole("alert").filter({ hasText: "suspended" })).toBeVisible({ timeout: 20_000 });
 });

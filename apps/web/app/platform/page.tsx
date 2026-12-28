@@ -88,7 +88,7 @@ function Platform() {
             </span>}</td>
           </tr>))}</tbody></table></TableWrap>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="Services" id="p-svc" action={down.length ? <Badge tone="danger">{down.length} down</Badge> : <Badge tone="ok">All working</Badge>}>
           <ul className="-my-2 divide-y divide-hairline">
             {h.services.map((x) => (

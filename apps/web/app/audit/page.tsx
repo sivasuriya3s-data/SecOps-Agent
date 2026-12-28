@@ -53,7 +53,7 @@ function Audit() {
         desc="Append-only record of every agent decision, policy decision and human approval. Each entry carries the hash of the one before it."
         actions={<Button onClick={exportChain}><Icon name="download" /> Export signed copy</Button>} />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-hairline bg-surface p-4">
           <p className="text-muted">Entries loaded</p>
           <p className="tabular mt-1 text-2xl font-semibold">{rows.length}{rows.length % 200 === 0 && rows.length > 0 ? "+" : ""}</p>

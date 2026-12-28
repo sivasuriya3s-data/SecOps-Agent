@@ -167,7 +167,7 @@ function PolicyForm({ s, done }: { s: Setup; done: Done }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const num = (k: keyof Policy, label: string, hint: string, min: number, max: number) => (
-    <div className="grid gap-2 border-t border-hairline py-4 sm:grid-cols-[1fr_10rem] sm:items-center">
+    <div className="grid grid-cols-1 gap-2 border-t border-hairline py-4 sm:grid-cols-[1fr_10rem] sm:items-center">
       <div><label htmlFor={k} className="font-medium">{label}</label><p id={`${k}-h`} className="text-muted">{hint}</p></div>
       <input id={k} aria-describedby={`${k}-h`} type="number" required min={min} max={max} value={Number.isNaN(p[k]) ? "" : Number(p[k])}
         onChange={(e) => setP({ ...p, [k]: e.target.valueAsNumber })} className={`${FIELD} w-full`} />
@@ -181,7 +181,7 @@ function PolicyForm({ s, done }: { s: Setup; done: Done }) {
       }}>
         <fieldset className="pb-4">
           <legend className="mb-2 font-medium">Automatic response</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {([[true, "A person approves everything", "Agents investigate and propose. Nothing runs without an approver."],
               [false, "Safe actions run on their own", "Reversible actions with a small blast radius run at once. Critical assets, patches and reboots still need a person."]] as const).map(([k, l, d]) => (
               <label key={l} className="flex cursor-pointer items-start gap-3 rounded-lg border border-hairline p-3 has-checked:border-info has-checked:bg-info/10">
@@ -292,7 +292,7 @@ function Settings() {
       {tab === "start" && <Start s={s} go={go} />}
       {tab === "connectors" && <>
         {!s.secrets_ready && <div className="mb-4"><ErrorBox msg="Connectors are off: the server has no SECOPS_SECRET_KEY to encrypt credentials with." /></div>}
-        <div className="grid items-start gap-4 md:grid-cols-2">{Object.keys(s.catalog).map((k) => <Connector key={k} kind={k} s={s} done={done} />)}</div>
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">{Object.keys(s.catalog).map((k) => <Connector key={k} kind={k} s={s} done={done} />)}</div>
       </>}
       {tab === "assets" && <Assets done={done} />}
       {tab === "policy" && <PolicyForm s={s} done={done} />}

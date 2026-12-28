@@ -35,7 +35,7 @@ function Reasoning({ stage, model }: { stage: string; model: boolean }) {
   const at = STAGES.findIndex((x) => x.k === stage);
   return (
     <>
-    <ol aria-label="Triage stages" className="grid gap-2 sm:grid-cols-4">
+    <ol aria-label="Triage stages" className="grid grid-cols-1 gap-2 sm:grid-cols-4">
       {STAGES.map((x, i) => {
         const state = i === at ? "decided" : i < at ? "ran" : "skipped";
         const style = { decided: "border-info bg-info/10", ran: "border-hairline bg-surface-2", skipped: "border-dashed border-hairline opacity-60" }[state];
@@ -160,7 +160,7 @@ function Incident({ s }: { s: Session }) {
       <p role="status" aria-live="polite" className={msg ? "mb-4 rounded-lg border border-ok/40 bg-ok/10 p-3 text-ok" : "sr-only"}>{msg}</p>
       {err && <div className="mb-4"><ErrorBox msg={err} /></div>}
 
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="min-w-0 space-y-4 xl:col-span-2">
           <Card title="Verdict" id="verdict">
             {v ? (
