@@ -100,6 +100,15 @@ case "$cmd" in
   restore) restore "$@" ;;
   verify-audit) verify ;;
   update) docker compose exec -T backup bash /backup.sh once; docker compose build -q --pull; docker compose up -d --wait --wait-timeout 600; docker image prune -f >/dev/null; echo "Updated" ;;
+  monitoring)
+    case "${1:-}" in
+      on) grep -q '^GRAFANA_PASSWORD=' .env || printf 'GRAFANA_PASSWORD=%s\n' "$(openssl rand -hex 12)" >> .env
+          docker compose --profile monitoring up -d --wait --wait-timeout 300 prometheus grafana
+          echo "Dashboards: http://127.0.0.1:3001 on this server (ssh -L 3001:127.0.0.1:3001 user@server). User: admin"
+          echo "Password: $(grep '^GRAFANA_PASSWORD=' .env | cut -d= -f2)" ;;
+      off) docker compose --profile monitoring stop prometheus grafana ;;
+      *) die "usage: ./secops monitoring on|off" ;;
+    esac ;;
   stop) docker compose stop ;;
   start) docker compose up -d --wait --wait-timeout 600 ;;
   *) cat <<'EOF'
@@ -114,6 +123,8 @@ case "$cmd" in
 ./secops backup | restore [STAMP]   backups also run daily into ./backups
 ./secops verify-audit               check every audit hash chain
 ./secops update                     back up, rebuild from this source, restart
+./secops monitoring on|off      Prometheus and Grafana dashboards (private)
+./secops monitoring on|off      Prometheus and Grafana dashboards (private)
 ./secops stop | start
 EOF
   ;;

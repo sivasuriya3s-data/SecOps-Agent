@@ -217,6 +217,33 @@ services:
     volumes: ["../../policy:/policy:ro"]
     networks: [back]
 
+  # Optional: ./secops monitoring on. Dashboards at http://127.0.0.1:3001 on the server itself
+  # (reach it with an SSH tunnel); nothing is published to the internet.
+  prometheus:
+    <<: *defaults
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "prom-data:/prometheus"]
+    networks: [back]
+
+  grafana:
+    <<: *defaults
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [front, back]
+    depends_on: [prometheus]
+
 networks:
   front: {}
   back: {internal: true}  # databases and policy have no route in or out
@@ -228,3 +255,5 @@ volumes:
   ops: {}
   caddy-data: {}
   caddy-config: {}
+  prom-data: {}
+  grafana-data: {}

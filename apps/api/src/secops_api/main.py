@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import select, text
 
-from . import audit, errors
+from . import audit, errors, observability
 from .auth import Principal, current_principal, require_role, signing_key
 from .db import engine, tenant_session
 from .ingest.alerts import router as alerts_router
@@ -175,6 +175,7 @@ def create_app() -> FastAPI:
             c.execute(text("SELECT 1"))
         return {"status": "ready"}
 
+    observability.install(app)
     _wire_services(app)
     app.include_router(v1)
     app.include_router(workbench_router)
