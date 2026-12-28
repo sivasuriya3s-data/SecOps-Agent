@@ -41,14 +41,33 @@ add_user() {
   echo "They choose a new password and set up an authenticator app at first sign-in."
 }
 
+# Backups are private files made by the backup service, so they are read through it, not as the
+# person running this script. (The host account usually cannot read them, and need not.)
+dump() { docker compose run --rm -T --no-deps --entrypoint cat backup "/backups/$1"; }
+
 restore() {
   [ $# -eq 1 ] || { ls backups/*-secops.dump 2>/dev/null | sed 's#backups/##; s/-secops.dump//'; die "usage: ./secops restore STAMP"; }
-  for db in secops keycloak; do [ -f "backups/$1-$db.dump" ] || die "backups/$1-$db.dump is missing"; done
+  # 1. Everything that can fail is checked before anything is changed.
+  for db in secops keycloak; do
+    rc=0  # judged by pg_restore's own result: it stops reading after the table of contents
+    dump "$1-$db.dump" 2>/dev/null | docker compose exec -T postgres pg_restore -l >/dev/null 2>&1 || rc=${PIPESTATUS[1]}
+    [ "$rc" = 0 ] || die "backups/$1-$db.dump is missing or is not a readable backup. Nothing was changed."
+  done
   if [ "${YES:-}" != 1 ]; then read -rp "This replaces all current data with the backup $1. Type RESTORE to go on: " a; [ "$a" = RESTORE ] || die "Stopped, nothing changed"; fi
   docker compose stop caddy api platform worker maintenance backup keycloak
+  # 2. A copy of what is there now, so a failed restore never leaves you with less than you had.
+  local safe="before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+  for db in secops keycloak; do
+    docker compose exec -T postgres pg_dump -U postgres -Fc "$db" \
+      | docker compose run --rm -T --no-deps --entrypoint sh backup -c 'cat > "/backups/$0"' "$safe-$db.safety" \
+      || die "Could not make the safety copy. Nothing was changed."
+  done
+  echo "Safety copy of the current data: backups/$safe-*.safety"
+  # 3. Replace.
   for db in secops keycloak; do
     docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db" -c "REVOKE CONNECT ON DATABASE $db FROM PUBLIC"
-    docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d "$db" < "backups/$1-$db.dump"
+    dump "$1-$db.dump" | docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d "$db" \
+      || { echo "RESTORE FAILED. The data from before it is in backups/$safe-*.safety (pg_restore -d $db FILE)." >&2; exit 1; }
   done
   docker compose exec -T postgres psql -U postgres -d postgres -q -c "GRANT CONNECT ON DATABASE secops TO secops_app" -c "ALTER DATABASE keycloak OWNER TO keycloak"
   docker compose up -d --wait --wait-timeout 600

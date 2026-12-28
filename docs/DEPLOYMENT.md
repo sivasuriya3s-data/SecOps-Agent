@@ -58,7 +58,7 @@ reject old timestamps. **Answer 2xx only when the action is really done.** Anyth
 | People, roles, password and authenticator resets | **Team** |
 | Customers, usage, suspend or delete | **Platform** |
 | Server health, failed alerts, backup now, audit verification | **Platform** |
-| Restore a backup | `./secops restore` (it stops the product, so it cannot run inside it) |
+| Restore a backup | `./secops restore STAMP` (it stops the product, so it cannot run inside it). It checks the backup first, keeps a safety copy of what is there now in `backups/*.safety`, then replaces it. A drill restored 26,000 audit entries in about a minute |
 | Update | `git pull && ./secops update` (backs up first) |
 | Logs | `./secops logs [service]` |
 | Locked out administrator | `./secops reset-password USER` |
@@ -66,6 +66,16 @@ reject old timestamps. **Answer 2xx only when the action is really done.** Anyth
 
 Backups run daily into `deploy/production/backups` and are kept 14 days. They are on the same disk as the data:
 **copy them to another machine.**
+
+## Capacity
+
+Measured on one 8-core virtual machine that also ran every other service, with rule-based triage and one
+customer (`docs/evidence/throughput.md`): about **50 alerts per second** end to end with four worker
+processes, about 35 with the default two. With an AI model connected, speed is set by the model's response time.
+
+- No AI model, or a very fast one: the work is CPU-bound, so raise `WORKERS` in `.env` (one process per spare core).
+- A slow model: raise `WORKER_PARALLEL` (threads overlap the waiting).
+- Apply with `./secops start`. Alerts about the same host are handled one at a time, on purpose.
 
 ## Security notes
 

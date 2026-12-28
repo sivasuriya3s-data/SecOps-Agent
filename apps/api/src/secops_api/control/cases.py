@@ -47,10 +47,12 @@ def timeline(
     )
 
 
-def create_from_alert(s: Session, tid: UUID, actor: str, alert: dict[str, Any]) -> UUID:
+def create_from_alert(
+    s: Session, tid: UUID, actor: str, alert: dict[str, Any], case_id: UUID | None = None
+) -> UUID:
     """alert needs: title, severity(1-4), signal_quality(0-1), tool, host."""
     sc = score(alert["signal_quality"], alert["tool"])
-    cid, sev = uuid4(), int(alert["severity"])
+    cid, sev = case_id or uuid4(), int(alert["severity"])
     s.execute(
         text(
             "INSERT INTO cases (id,tenant_id,title,severity,status,confidence,score,host,alert,sla_due)"

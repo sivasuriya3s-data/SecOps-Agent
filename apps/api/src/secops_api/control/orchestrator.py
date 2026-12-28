@@ -61,6 +61,7 @@ class Orchestrator:
     ) -> dict[str, Any]:
         t = str(tid)
         br = self.graph.blast_radius(t, a["target"])
+        tier = None if a["type"] in IOC_ACTIONS else self.graph.tier(t, a["target"])
         return {
             "tenant": t,
             "tenant_config": cfg,
@@ -70,18 +71,19 @@ class Orchestrator:
                 "type": a["type"],
                 "target": a["target"],
                 # unknown asset => treat as Tier 0 (safest assumption)
-                "target_tier": None
-                if a["type"] in IOC_ACTIONS
-                else (
-                    self.graph.tier(t, a["target"])
-                    if self.graph.tier(t, a["target"]) is not None
-                    else 0
-                ),
+                "target_tier": None if a["type"] in IOC_ACTIONS else (0 if tier is None else tier),
                 "reversible": a.get("reversible", True),
                 "blast_radius": len(br["reachable"]),
             },
             "approvals": approvals,
         }
+
+    def assess(
+        self, s: Session, tid: UUID, agent: str, action: dict[str, Any], kind: str = "agent"
+    ) -> dict[str, Any]:
+        """The policy's decision for an action, recording nothing. It calls the policy engine and
+        the asset graph, so callers do it before taking locks they want to hold only briefly."""
+        return self.policy.decide(self._input(tid, agent, kind, action, [], self._cfg(s, tid)))
 
     def propose_action(
         self,
@@ -91,11 +93,14 @@ class Orchestrator:
         case_id: UUID | None,
         action: dict[str, Any],
         kind: str = "agent",
+        decision: dict[str, Any] | None = None,
     ) -> tuple[UUID, dict[str, Any]]:
         """kind="human" is a person asking for an action; the API has already checked their role."""
         if kind == "agent":
             require(agent, "propose_containment")
-        d = self.policy.decide(self._input(tid, agent, kind, action, [], self._cfg(s, tid)))
+        d = decision or self.assess(
+            s, tid, agent, action, kind
+        )  # decision: made earlier by assess()
         status = {"allow": "approved", "deny": "denied", "needs_approval": "pending_approval"}[
             d["result"]
         ]

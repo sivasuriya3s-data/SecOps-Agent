@@ -93,6 +93,7 @@ services:
     <<: *defaults
     image: secops-prod-api
     command: ["python", "-m", "secops_api.ingest.worker"]
+    deploy: {replicas: "${WORKERS:-2}"}  # each is one Python process; they share the queue
     environment:
       <<: *app-env
       NATS_URL: nats://${NATS_TOKEN}@nats:4222

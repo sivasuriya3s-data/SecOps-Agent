@@ -23,7 +23,7 @@ once() {
     fi
     chmod 600 "$f.part"; mv "$f.part" "$f"
   done
-  find /backups -name '*.dump' -mtime "+${KEEP_DAYS:-14}" -delete
+  find /backups \( -name '*.dump' -o -name '*.safety' \) -mtime "+${KEEP_DAYS:-14}" -delete
   status ""
   echo "BACKUP OK: $stamp"
 }

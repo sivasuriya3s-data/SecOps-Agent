@@ -9,10 +9,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 
+from .. import audit
 from ..agents.heuristic_backend import HeuristicBackend
 from ..agents.schemas import Verdict
 from ..agents.triage import triage
@@ -240,6 +241,10 @@ def open_case(
     All of it happens in one transaction that holds the host's lock, so alerts about one host are
     decided one after another. A later alert is judged together with the evidence already gathered,
     and a verdict reached on less evidence can never overwrite one reached on more.
+
+    Order matters for speed: the model call and the policy and graph lookups come first, and only
+    then the writes. The first audit entry takes a lock shared by the whole customer until commit,
+    so nothing slow may run after it.
     shortcut: a slow model call holds that host's lock and one database connection while it runs;
     shard the queue by host if one noisy host ever delays the others."""
     gw = gw or make_gateway()
@@ -263,24 +268,27 @@ def open_case(
             cid = dup[0]
         elif merged:
             cid = merged
-            _merge(s, tid, cid, alert, ext)
+            _merge(s, tid, cid, alert, ext)  # a timeline row only: no audit lock yet
         else:
-            cid = cases.create_from_alert(s, tid, str(alert.get("source", "wazuh-shipper")), alert)
-        full = s.execute(text("SELECT alert,severity FROM cases WHERE id=:i"), {"i": cid}).one()
+            cid = uuid4()  # the row is written below, after the slow work
+        existing = bool(dup or merged)
+        if existing:
+            full = s.execute(text("SELECT alert,severity FROM cases WHERE id=:i"), {"i": cid}).one()
+            alert = {**full[0], "severity": full[1]}
         # The monthly budget survives restarts because it is read back from what was recorded.
-        gw.spent[str(tid)] = float(
-            s.execute(
-                text(
-                    "SELECT coalesce(sum(llm_cost_usd),0) FROM cases "
-                    "WHERE updated_at >= date_trunc('month', now())"
-                )
-            ).scalar()
-            or 0
-        )
+        if not isinstance(gw.backend, HeuristicBackend):  # rules cost nothing, so nothing to total
+            gw.spent[str(tid)] = float(
+                s.execute(
+                    text(
+                        "SELECT coalesce(sum(llm_cost_usd),0) FROM cases "
+                        "WHERE updated_at >= date_trunc('month', now())"
+                    )
+                ).scalar()
+                or 0
+            )
         if "monthly_llm_budget_usd" in cfg:
             gw.budgets[str(tid)] = float(cfg["monthly_llm_budget_usd"])
 
-        alert = {**full[0], "severity": full[1]}
         old = (
             s.execute(
                 text("SELECT verdict->>'verdict' FROM cases WHERE id=:i"), {"i": cid}
@@ -288,39 +296,58 @@ def open_case(
             if merged
             else None
         )
-        if old == "true_positive":
-            verdict = old  # a confirmed threat stays confirmed; another opinion would cost and change nothing
-        else:
-            v, cost = judge(gw, tid, cid, alert)
-            backend = type(gw.backend).__name__
-            if merged:
-                if RANK[v.verdict] >= RANK.get(
-                    old or "", -1
-                ):  # more evidence never lowers a verdict
-                    _store(s, tid, cid, v, cost, backend)
-                verdict = max(v.verdict, old or v.verdict, key=RANK.__getitem__)
-            else:
-                verdict = _apply(s, tid, cid, v, cost, backend)
-        # Per-tenant flag `auto_propose` (default on). The agent only proposes; OPA decides.
+        # ---- slow work: the model, the policy engine, the asset graph ----
+        v, cost = (None, 0.0) if old == "true_positive" else judge(gw, tid, cid, alert)
+        # a confirmed threat stays confirmed (another opinion would cost and change nothing), and
+        # more evidence never lowers a verdict
+        verdict: str = (
+            "true_positive"  # v is None only for a confirmed threat
+            if v is None
+            else max((v.verdict, old or v.verdict), key=lambda x: RANK[x])
+        )
+        assessed: list[tuple[dict[str, Any], dict[str, Any]]] = []
         if verdict != "false_positive" and orch is not None and cfg.get("auto_propose", True):
-            _propose(s, tid, cid, verdict, alert, orch)
+            assessed = _assess(s, tid, cid, verdict, alert, orch, existing)
+        # ---- quick writes; the audit entries go in as one batch at the end ----
+        with audit.deferred(s, tid):
+            if not existing:
+                actor = str(alert.get("source", "wazuh-shipper"))
+                cases.create_from_alert(s, tid, actor, alert, case_id=cid)
+            if v is not None:
+                backend = type(gw.backend).__name__
+                if not merged:
+                    _apply(s, tid, cid, v, cost, backend)
+                elif RANK[v.verdict] >= RANK.get(old or "", -1):
+                    _store(s, tid, cid, v, cost, backend)
+            for action, decision in assessed:  # flag `auto_propose`; the agent only proposes
+                orch.propose_action(s, tid, "containment", cid, action, decision=decision)
     return cid, not merged
 
 
-def _propose(s: Any, tid: UUID, cid: UUID, verdict: str, alert: dict[str, Any], orch: Any) -> None:
-    have = {
-        (t, g)
-        for t, g in s.execute(
-            text("SELECT type,target FROM actions WHERE case_id=:i"), {"i": cid}
-        ).all()
-    }
+def _assess(
+    s: Any, tid: UUID, cid: UUID, verdict: str, alert: dict[str, Any], orch: Any, existing: bool
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """What to propose, each with the policy's decision. Records nothing."""
+    have = (
+        {
+            (t, g)
+            for t, g in s.execute(
+                text("SELECT type,target FROM actions WHERE case_id=:i"), {"i": cid}
+            )
+        }
+        if existing
+        else set()
+    )
     can_block = s.execute(text("SELECT 1 FROM connectors WHERE kind='response'")).first()
+    out = []
     for a in plan(verdict, alert.get("host") or "", None, alert.get("iocs") or {}):
         if not a["target"] or (a["type"], a["target"]) in have:
             continue
         if a["type"] != "isolate_host" and not can_block:
             continue  # nothing is connected that could block or revoke
-        orch.propose_action(s, tid, "containment", cid, {"reversible": True, **a})
+        act = {"reversible": True, **a}
+        out.append((act, orch.assess(s, tid, "containment", act)))
+    return out
 
 
 def run_approved(engine: Any, tid: UUID, cid: UUID, fallback: Executor | None) -> None:

@@ -12,13 +12,12 @@ class PolicyEngine(Protocol):
 class OpaHttp:
     def __init__(self, url: str) -> None:
         self.url = url.rstrip("/")
+        self.c = httpx.Client(timeout=3)  # one pooled client: no new connection per decision
 
     def decide(self, policy_input: dict[str, Any]) -> dict[str, Any]:
         try:
-            r = httpx.post(
-                f"{self.url}/v1/data/secops/containment/decision",
-                json={"input": policy_input},
-                timeout=3,
+            r = self.c.post(
+                f"{self.url}/v1/data/secops/containment/decision", json={"input": policy_input}
             )
             r.raise_for_status()
             return dict(r.json()["result"])

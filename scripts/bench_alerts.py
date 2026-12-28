@@ -1,8 +1,7 @@
 """End-to-end engine throughput: post alerts over HTTPS, wait until every one is a triaged case.
 Creates its own throwaway customer. Run on the server, from deploy/production:
 
-  docker compose run --rm -T -v "$PWD/../../scripts:/s:ro" --network secops-prod_front \
-    --entrypoint python admin /s/bench_alerts.py 2000
+  docker compose run --rm -T -v "$PWD/../../scripts:/s:ro" --entrypoint python admin /s/bench_alerts.py 1000
 
 Reports what one server did with rule-based triage. A language model adds its own response time."""
 
