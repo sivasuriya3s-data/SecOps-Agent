@@ -4,3 +4,7 @@ app-1,host,1,db-1;dc-1
 db-1,host,1,
 dc-1,host,0,
 lab-host,host,3,app-1
+fin-ws-12,host,3,app-1
+hr-ws-04,host,3,mail-1
+mail-1,host,2,db-1
+vpn-gw,host,1,dc-1

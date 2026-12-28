@@ -1,25 +1,102 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/index.css";
 
+/* Tokens are the design system: components never use raw colours. Dark suits a dim operations room,
+   light suits a desk by a window; people choose, and the first visit follows their system. */
 @theme {
-  --color-canvas: #0b0c0e;
-  --color-surface: #131518;
-  --color-surface-2: #1a1d21;
-  --color-hairline: #2a2e35;
-  --color-ink: #f2f3f5;
-  --color-muted: #a7adb8;
-  --color-brand: #4f5bc4;
-  --color-brand-hover: #5a66d6;
-  --color-link: #a5adff;
-  --color-danger: #ff7b72;
-  --color-warn: #f5b94a;
-  --color-ok: #4cc38a;
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-canvas: #0a0f1c;
+  --color-surface: #111827;
+  --color-surface-2: #172033;
+  --color-surface-3: #1e2a42;
+  --color-hairline: #243049;
+  --color-ink: #e8edf5;
+  --color-muted: #9aa8bd;
+  --color-faint: #8896ae;
+  --color-brand: #2563eb;
+  --color-brand-hover: #1d4ed8;
+  --color-link: #93c5fd;
+  --color-crit: #fb7185;
+  --color-danger: #f87171;
+  --color-warn: #fbbf24;
+  --color-ok: #34d399;
+  --color-info: #60a5fa;
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+  --color-glow: #2563eb;
+  --color-tier0: #3b1220;
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / .3);
+  --shadow-float: 0 18px 48px -12px rgb(0 0 0 / .65);
+}
+:root { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: #f4f6fa;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef2f8;
+  --color-surface-3: #e1e8f2;
+  --color-hairline: #d3dbe7;
+  --color-ink: #0f1b2d;
+  --color-muted: #46566c;
+  --color-faint: #56657b;
+  --color-link: #1d4ed8;
+  --color-crit: #be123c;
+  --color-danger: #b42318;
+  --color-warn: #855000;
+  --color-ok: #046c4e;
+  --color-info: #1d4ed8;
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-glow: #93b4f5;
+  --color-tier0: #fde8ec;
+  --shadow-panel: 0 1px 2px rgb(15 27 45 / .06);
+  --shadow-float: 0 18px 48px -12px rgb(15 27 45 / .28);
 }
 
-html { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
-body { min-height: 100vh; font-size: 14px; line-height: 1.5; }
-:focus-visible { outline: 2px solid var(--color-brand-hover); outline-offset: 2px; }
+html { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); scrollbar-color: var(--color-hairline) transparent; }
+body { min-height: 100vh; font-size: 14px; line-height: 1.5; font-feature-settings: "cv11" 1, "ss03" 1; }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+::selection { background: color-mix(in srgb, var(--color-brand) 40%, transparent); }
+input, textarea { caret-color: var(--color-info); }
+a { text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: 4px; }
+button, a, select, [role="tab"], summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 8px; top: 8px; z-index: 50; background: var(--color-surface-2); padding: 8px 12px; border-radius: 6px; }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.tabular, table.data td, table.data th { font-variant-numeric: tabular-nums; }
+
+table.data { width: 100%; text-align: left; border-collapse: collapse; }
+table.data th { font-weight: 500; font-size: 12px; color: var(--color-muted); padding: 10px 14px; border-bottom: 1px solid var(--color-hairline); white-space: nowrap; }
+table.data td { padding: 11px 14px; border-bottom: 1px solid var(--color-hairline); vertical-align: middle; }
+table.data tbody tr:last-child td { border-bottom: 0; }
+table.data tbody tr { transition: background-color 150ms; }
+table.data tbody tr:hover { background: color-mix(in srgb, var(--color-surface-2) 60%, transparent); }
+
+/* The one lit surface: the overview's lead panel. Everything else stays quiet around it. */
+.lead {
+  background:
+    radial-gradient(46rem 22rem at 88% -30%, color-mix(in srgb, var(--color-glow) 30%, transparent), transparent 70%),
+    var(--color-surface);
+}
+.flow-dot { position: absolute; top: -2px; left: 0; width: 5px; height: 5px; border-radius: 9999px; background: var(--color-info); animation: flow 1.8s cubic-bezier(.16, 1, .3, 1) infinite; }
+@keyframes flow { from { transform: translateX(-4px); opacity: 0; } 25%, 75% { opacity: 1; } to { transform: translateX(18px); opacity: 0; } }
+@keyframes pulse-dot { 50% { opacity: .35; } }
+.live-dot { animation: pulse-dot 2s ease-in-out infinite; }
+dialog[open] { animation: rise 220ms cubic-bezier(.16, 1, .3, 1); }
+dialog::backdrop { background: rgb(5 9 18 / .6); }
+@keyframes rise { from { transform: translateY(10px) scale(.985); opacity: .4; } }
+
+.react-flow { --xy-edge-stroke: var(--color-faint); --xy-handle-background-color: var(--color-faint); --xy-handle-border-color: var(--color-surface); background: var(--color-canvas) !important; }
+.react-flow__attribution { display: none; }
+.react-flow__controls button { background: var(--color-surface-2); border-color: var(--color-hairline); fill: var(--color-ink); }
+.recharts-surface:focus, .recharts-surface *:focus { outline: none; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@media print {
+  :root { --color-canvas: #fff; --color-surface: #fff; --color-surface-2: #f3f5f8; --color-hairline: #cfd6e0; --color-ink: #0f1b2d; --color-muted: #3c4a5e; --color-faint: #56657b; --color-series-1: #257de0; --color-series-2: #f47230; --color-ok: #046c4e; --color-danger: #b42318; --color-warn: #855000; --color-crit: #be123c; --color-info: #1d4ed8; }
+  .no-print, aside, .topbar { display: none !important; }
+  section { break-inside: avoid; }
+}

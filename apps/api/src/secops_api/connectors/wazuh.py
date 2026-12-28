@@ -81,6 +81,9 @@ class WazuhEdr(EdrConnector):
         r.raise_for_status()
         return {"Authorization": f"Bearer {r.text}"}
 
+    def test(self) -> None:
+        self._hdr()
+
     def _agent_id(self, host: str) -> str | None:
         r = self.c.get("/agents", params={"name": host}, headers=self._hdr())
         r.raise_for_status()

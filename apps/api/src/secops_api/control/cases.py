@@ -47,10 +47,12 @@ def timeline(
     )
 
 
-def create_from_alert(s: Session, tid: UUID, actor: str, alert: dict[str, Any]) -> UUID:
+def create_from_alert(
+    s: Session, tid: UUID, actor: str, alert: dict[str, Any], case_id: UUID | None = None
+) -> UUID:
     """alert needs: title, severity(1-4), signal_quality(0-1), tool, host."""
     sc = score(alert["signal_quality"], alert["tool"])
-    cid, sev = uuid4(), int(alert["severity"])
+    cid, sev = case_id or uuid4(), int(alert["severity"])
     s.execute(
         text(
             "INSERT INTO cases (id,tenant_id,title,severity,status,confidence,score,host,alert,sla_due)"
@@ -88,16 +90,65 @@ def transition(s: Session, tid: UUID, case_id: UUID, actor: str, to: str) -> Non
     audit.record(s, tid, actor, "case.transition", {"case": str(case_id), "from": cur, "to": to})
 
 
-def list_cases(s: Session, status: str | None = None) -> list[dict[str, Any]]:
-    q = "SELECT id,title,severity,status,confidence,score,host,sla_due,llm_cost_usd FROM cases"
-    rows = (
-        s.execute(
-            text(
-                q + (" WHERE status=:s" if status else "") + " ORDER BY severity DESC, created_at"
-            ),
-            {"s": status} if status else {},
+PATHS = {  # every status to its shortest legal way to "closed", per outcome
+    "resolved": {
+        "new": ["triaged", "investigating", "resolved", "closed"],
+        "triaged": ["investigating", "resolved", "closed"],
+        "investigating": ["resolved", "closed"],
+        "contained": ["resolved", "closed"],
+        "resolved": ["closed"],
+    },
+    "false_positive": {
+        "new": ["false_positive", "closed"],
+        "triaged": ["false_positive", "closed"],
+        "investigating": ["false_positive", "closed"],
+        "contained": ["investigating", "false_positive", "closed"],
+        "resolved": ["investigating", "false_positive", "closed"],
+    },
+}
+
+
+def close(s: Session, tid: UUID, case_id: UUID, actor: str, outcome: str) -> None:
+    cur = s.execute(
+        text("SELECT status FROM cases WHERE id=:i FOR UPDATE"), {"i": case_id}
+    ).scalar()
+    if cur is None:
+        raise KeyError("case not found")
+    if cur not in PATHS[outcome]:
+        raise BadTransition(f"the case is already {cur}")
+    for to in PATHS[outcome][cur]:
+        transition(s, tid, case_id, actor, to)
+
+
+def list_cases(
+    s: Session,
+    status: str | None = None,
+    view: str = "all",
+    severity: int | None = None,
+    q: str | None = None,
+    limit: int = 200,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    """Open work first, then most severe, then newest."""
+    where = ["true"]
+    if status:
+        where.append("status=:s")
+    if view != "all":
+        where.append("status <> 'closed'" if view == "open" else "status = 'closed'")
+    if severity:
+        where.append("severity=:sev")
+    if q:
+        where.append(
+            "concat_ws(' ', title, host, id::text, verdict->>'verdict', assignee) ILIKE :q"
         )
-        .mappings()
-        .all()
+        q = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = s.execute(
+        text(
+            "SELECT id,title,severity,status,confidence,score,host,sla_due,llm_cost_usd,"  # noqa: S608
+            "created_at,assignee,alert_count,verdict->>'verdict' AS verdict FROM cases WHERE "
+            + " AND ".join(where)  # fixed fragments only; every value is bound
+            + " ORDER BY status='closed', severity DESC, created_at DESC LIMIT :l OFFSET :o"
+        ),
+        {"s": status, "sev": severity, "q": q, "l": limit, "o": offset},
     )
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows.mappings()]

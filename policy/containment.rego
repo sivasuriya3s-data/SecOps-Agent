@@ -53,6 +53,12 @@ needs_approval_reasons contains "not_reversible" if {
 	not approved
 }
 
+# New tenants start here: a person confirms every action until they turn automatic response on.
+needs_approval_reasons contains "tenant_requires_approval" if {
+	input.tenant_config.require_approval == true
+	not approved
+}
+
 needs_approval_reasons contains "blast_radius_over_threshold" if {
 	input.action.blast_radius > threshold
 	not approved

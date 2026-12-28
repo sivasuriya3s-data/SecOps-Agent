@@ -169,3 +169,23 @@ def test_attack_graph_endpoint(wb: Any) -> None:
     c, tid, cid, *_ = wb
     r = c.get(f"/api/v1/cases/{cid}/graph", headers=h(token(tid, ["read-only"])))
     assert r.status_code == 200 and r.json()["nodes"][0] == {"id": "web-1", "tier": 2, "root": True}
+
+
+def test_dashboard_fields_and_integrations_are_honest(wb: Any) -> None:
+    c, tid, _, _, _ = wb
+    hd = h(token(tid, ["auditor"]))
+    m = c.get("/api/v1/metrics", headers=hd).json()
+    assert sum(m["by_severity"].values()) == m["volume"] and m["pending_approvals"] >= 1
+    row = c.get("/api/v1/cases", headers=hd).json()[0]
+    assert "created_at" in row and "verdict" in row
+    ints = {i["name"]: i["mode"] for i in c.get("/api/v1/integrations", headers=hd).json()}
+    assert ints["Policy engine"] == "real" and ints["EDR / containment"] == "mock"
+    a = c.get("/api/v1/audit", headers=hd).json()
+    assert a and {"at", "detail", "prev_hash"} <= a[0].keys()
+    assert c.get("/api/v1/integrations").status_code == 401
+    st = m["stages"]
+    assert st["ingested"] == m["volume"] and st["audited"] >= st["policy_checked"] >= 1
+    feed = c.get("/api/v1/activity?limit=5", headers=hd).json()
+    assert 0 < len(feed) <= 5 and {"actor", "kind", "title", "case_id"} <= feed[0].keys()
+    other = c.get("/api/v1/activity", headers=h(token(uuid4(), ["auditor"])))
+    assert other.status_code == 403  # unknown tenant gets nothing

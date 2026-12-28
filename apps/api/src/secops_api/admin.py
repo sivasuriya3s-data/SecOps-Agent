@@ -6,6 +6,9 @@ can write across tenants, and the running API deliberately has no such role.
   python -m secops_api.admin issue-key TENANT_ID NAME SCOPE[,SCOPE] [--days 90]
   python -m secops_api.admin rotate-key TENANT_ID KEY_ID   |   revoke-key TENANT_ID KEY_ID
   python -m secops_api.admin usage
+  python -m secops_api.admin maintenance          daily: drop raw events past each tenant's retention
+  python -m secops_api.admin purge-deleted --yes  erase tenants whose purge date has passed
+  python -m secops_api.admin rebuild-graph        reload Neo4j from the assets table (after a restore)
 Env: SECOPS_ADMIN_DATABASE_URL (owner role)."""
 
 import argparse
@@ -19,7 +22,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import create_engine, text
 
-ROLES = {"admin", "analyst", "approver", "auditor", "read-only"}
+ROLES = {"admin", "analyst", "approver", "auditor", "read-only", "ingest"}
+# New customers start careful: a person confirms every action until they decide otherwise.
+NEW_TENANT = {"require_approval": True, "correlation_minutes": 30, "monthly_llm_budget_usd": 50}
 DEFAULT_RETENTION_DAYS = 365
 
 
@@ -50,21 +55,30 @@ def _audit(c: Any, tid: UUID, actor: str, action: str, detail: dict[str, Any]) -
     )  # fmt: skip
 
 
-def create_tenant(name: str, config: dict[str, Any] | None = None, url: str | None = None) -> UUID:
-    tid = uuid4()
-    with _eng(url).begin() as c:
+def create_tenant(
+    name: str,
+    config: dict[str, Any] | None = None,
+    url: str | None = None,
+    tid: UUID | None = None,
+    actor: str = "admin-cli",
+    eng: Any = None,
+) -> UUID:
+    tid = tid or uuid4()
+    with (eng or _eng(url)).begin() as c:
         c.execute(
             text("INSERT INTO tenants (id,name,config) VALUES (:i,:n,CAST(:c AS jsonb))"),
-            {"i": tid, "n": name, "c": json.dumps(config or {})},
+            {"i": tid, "n": name, "c": json.dumps({**NEW_TENANT, **(config or {})})},
         )
-        _audit(c, tid, "admin-cli", "tenant.created", {"name": name})
+        _audit(c, tid, actor, "tenant.created", {"name": name})
     return tid
 
 
-def set_status(tid: UUID, status: str, url: str | None = None) -> None:
+def set_status(
+    tid: UUID, status: str, url: str | None = None, actor: str = "admin-cli", eng: Any = None
+) -> None:
     if status not in ("active", "suspended", "deleted"):
         raise ValueError(status)
-    with _eng(url).begin() as c:
+    with (eng or _eng(url)).begin() as c:
         # Deleting never removes audit or evidence: it stops access and schedules the purge.
         days = c.execute(
             text("SELECT coalesce((config->>'retention_days')::int, :d) FROM tenants WHERE id=:i"),
@@ -77,9 +91,7 @@ def set_status(tid: UUID, status: str, url: str | None = None) -> None:
         ).rowcount
         if n != 1:
             raise KeyError(f"no tenant {tid}")
-        _audit(
-            c, tid, "admin-cli", f"tenant.{status}", {"purge_after": str(purge) if purge else None}
-        )
+        _audit(c, tid, actor, f"tenant.{status}", {"purge_after": str(purge) if purge else None})
 
 
 def issue_key(
@@ -148,6 +160,59 @@ def usage(url: str | None = None) -> list[dict[str, Any]]:
         return [{**r, "id": str(r["id"]), "llm_usd": float(r["llm_usd"])} for r in rows]
 
 
+def maintenance(url: str | None = None) -> int:
+    """Raw events are the only table that grows without bound. Cases, evidence and audit stay."""
+    with _eng(url).begin() as c:
+        return int(
+            c.execute(
+                text(
+                    "DELETE FROM events e USING tenants t WHERE t.id=e.tenant_id AND e.time < "
+                    "now() - make_interval(days => coalesce((t.config->>'retention_days')::int, :d))"
+                ),
+                {"d": DEFAULT_RETENTION_DAYS},
+            ).rowcount
+        )
+
+
+def purge_deleted(url: str | None = None) -> list[str]:
+    """Erases everything a deleted tenant had, audit included, once its purge date has passed."""
+    done = []
+    with _eng(url).begin() as c:
+        due = c.scalars(
+            text("SELECT id FROM tenants WHERE status='deleted' AND purge_after < now() FOR UPDATE")
+        ).all()
+        tables = c.scalars(
+            text(
+                "SELECT table_name FROM information_schema.columns "
+                "WHERE table_schema='public' AND column_name='tenant_id'"
+            )
+        ).all()
+        for tid in due:
+            # case_timeline and approvals point at cases and actions, so they go first.
+            order = ["case_timeline", "approvals", "actions"]
+            for t in [*order, *(x for x in tables if x not in order)]:
+                c.execute(text(f'DELETE FROM "{t}" WHERE tenant_id=:t'), {"t": tid})  # noqa: S608
+            c.execute(text("DELETE FROM tenants WHERE id=:t"), {"t": tid})
+            done.append(str(tid))
+    return done
+
+
+def rebuild_graph(url: str | None = None) -> int:
+    from .graph.store import Neo4jGraph
+
+    g = Neo4jGraph(os.environ["NEO4J_URL"], "neo4j", os.environ["NEO4J_PASSWORD"])
+    by_tenant: dict[str, list[dict[str, Any]]] = {}
+    with _eng(url).connect() as c:
+        for r in c.execute(
+            text("SELECT tenant_id,name,kind,tier,depends_on FROM assets")
+        ).mappings():
+            row = {k: r[k] for k in ("name", "kind", "tier", "depends_on")}
+            by_tenant.setdefault(str(r["tenant_id"]), []).append(row)
+    for t, rows in by_tenant.items():
+        g.replace(t, rows)
+    return sum(map(len, by_tenant.values()))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -163,7 +228,9 @@ def main() -> None:
         s = sub.add_parser(c)
         s.add_argument("tenant")
         s.add_argument("key")  # noqa: E702
-    sub.add_parser("usage")
+    for c in ("usage", "maintenance", "rebuild-graph"):
+        sub.add_parser(c)
+    sub.add_parser("purge-deleted").add_argument("--yes", action="store_true", required=True)
     a = ap.parse_args()
     if a.cmd == "create-tenant":
         print(create_tenant(a.name, json.loads(a.config)))
@@ -177,6 +244,12 @@ def main() -> None:
         print(rotate_key(UUID(a.tenant), UUID(a.key)))
     elif a.cmd == "revoke-key":
         revoke_key(UUID(a.tenant), UUID(a.key))
+    elif a.cmd == "maintenance":
+        print(f"removed {maintenance()} expired events")
+    elif a.cmd == "purge-deleted":
+        print(json.dumps({"purged": purge_deleted()}))
+    elif a.cmd == "rebuild-graph":
+        print(f"loaded {rebuild_graph()} assets")
     else:
         print(json.dumps(usage(), indent=2))
 

@@ -14,3 +14,4 @@ node_modules/
 .planning/
 hello.txt
 tools/
+deploy/production/backups/

@@ -18,7 +18,7 @@ ROUTES = [
     ("GET", f"/api/v1/cases/{ID}", ALL),
     ("GET", f"/api/v1/cases/{ID}/narrative", ALL),
     ("GET", "/api/v1/approvals", ["admin", "approver", "analyst"]),
-    ("POST", f"/api/v1/approvals/{ID}/approve", ["admin", "approver"]),
+    ("POST", f"/api/v1/approvals/{ID}/approve", ["approver"]),  # the policy counts only approvers
     ("POST", f"/api/v1/approvals/{ID}/reject", ["admin", "approver"]),
     ("POST", f"/api/v1/approvals/{ID}/rollback", ["admin", "approver"]),
     ("POST", "/api/v1/ingest/siem", ["admin", "analyst"]),

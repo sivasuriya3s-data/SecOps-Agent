@@ -2,11 +2,15 @@
 COMPOSE = docker compose -f deploy/compose/docker-compose.yml
 LAB = docker compose -f deploy/lab/docker-compose.yml
 
-.PHONY: lab stack demo down
+.PHONY: lab stack demo down workbench
 lab:    ## real Wazuh manager + agent host
 	$(LAB) up -d --build
 stack:  ## platform with all real backing services and the Wazuh shipper
-	$(COMPOSE) --profile demo --profile lab up -d --build
+	WAZUH_URL=https://host.docker.internal:55000 $(COMPOSE) --profile demo --profile lab up -d --build
+workbench:  ## fresh seeded Workbench demo, no Wazuh lab needed (resets data)
+	$(COMPOSE) --profile demo down -v
+	$(COMPOSE) --profile demo up -d --build
+	@echo "open http://localhost:3001 once the seed container prints 'seeded'"
 down:
 	$(COMPOSE) --profile demo --profile lab down -v
 	$(LAB) down -v

@@ -1,5 +1,7 @@
 """Tiered triage as a LangGraph: guard -> rules -> small model -> (large only if likely real)."""
 
+import threading
+import weakref
 from typing import Any, TypedDict
 from uuid import UUID
 
@@ -16,6 +18,7 @@ CONFIRM_THRESHOLD = 0.6
 
 class S(TypedDict, total=False):
     alert: dict[str, Any]
+    tenant: UUID
     flagged: bool
     rule_ids: list[str]
     rule_score: float
@@ -23,7 +26,7 @@ class S(TypedDict, total=False):
     verdict: Verdict
 
 
-def build(gw: LLMGateway, tenant: UUID) -> Any:
+def build(gw: LLMGateway) -> Any:
     def guard(st: S) -> S:
         a = st["alert"]
         # every attacker-controllable string, not just events: title, user and host come from logs too
@@ -48,13 +51,13 @@ def build(gw: LLMGateway, tenant: UUID) -> Any:
 
     def small(st: S) -> S:
         a = st["alert"]
-        v = gw.complete_json(tenant, a["id"], "small", prompts.TRIAGE, a, Verdict)
+        v = gw.complete_json(st["tenant"], a["id"], "small", prompts.TRIAGE, a, Verdict)
         v.stage = "small"
         return {"verdict": v}
 
     def large(st: S) -> S:
         a = st["alert"]
-        v = gw.complete_json(tenant, a["id"], "large", prompts.TRIAGE_CONFIRM, a, Verdict)
+        v = gw.complete_json(st["tenant"], a["id"], "large", prompts.TRIAGE_CONFIRM, a, Verdict)
         v.stage = "large"
         prev = st["verdict"]
         if v.verdict == "false_positive":
@@ -103,6 +106,18 @@ def build(gw: LLMGateway, tenant: UUID) -> Any:
     return g.compile()
 
 
+_GRAPHS: weakref.WeakKeyDictionary[LLMGateway, Any] = weakref.WeakKeyDictionary()
+_LOCK = threading.Lock()
+
+
+def _graph(gw: LLMGateway) -> Any:
+    """Building the graph costs more than running it, so it is built once per gateway."""
+    if (g := _GRAPHS.get(gw)) is None:
+        with _LOCK:
+            g = _GRAPHS.get(gw) or _GRAPHS.setdefault(gw, build(gw))
+    return g
+
+
 def triage(gw: LLMGateway, tenant: UUID, alert: dict[str, Any]) -> Verdict:
-    out = build(gw, tenant).invoke({"alert": alert})
+    out = _graph(gw).invoke({"alert": alert, "tenant": tenant})
     return out["verdict"]  # type: ignore[no-any-return]

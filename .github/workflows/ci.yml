@@ -42,6 +42,26 @@ jobs:
         with: {image: "secops-api:ci", format: spdx-json, artifact-name: sbom-api.spdx.json}
       - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "secops-api:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
+  product:
+    # A new server: run the installer, then walk through a customer's first hour in a browser.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          chmod +x install.sh secops
+          # The log keeps the real temporary password for the next step; the console shows it masked.
+          ./install.sh | tee install.log | sed 's/^Temporary password:.*/Temporary password: ***/'
+        shell: bash
+        working-directory: deploy/production
+        env: {DOMAIN: localhost, ORG: Acme, ADMIN_USER: asha, ADMIN_EMAIL: asha@example.test}
+      - run: |
+          pw=$(sed -n 's/^Temporary password: //p' ../../deploy/production/install.log)
+          docker run --rm --network host --ipc=host -e PROD_URL=https://localhost -e ADMIN_LOGIN="asha:$pw" -e PW_CHROMIUM=1 -v "$PWD:/w" -w /w \
+            mcr.microsoft.com/playwright:v1.66.0-noble bash -c "npm i -g pnpm@10 >/dev/null && pnpm install --frozen-lockfile >/dev/null && pnpm exec playwright test production --reporter=github,list"
+        working-directory: apps/web
+      - if: failure()
+        run: docker compose ps && docker compose logs --tail 60 api platform worker keycloak caddy
+        working-directory: deploy/production
   fs-scan:
     runs-on: ubuntu-latest
     steps:

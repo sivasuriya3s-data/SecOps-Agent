@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     neo4j_url: str | None = None
     neo4j_password: str | None = None
     nats_url: str | None = None
+    # Encrypts connector secrets at rest. Losing it means re-entering them; empty disables saving.
+    secret_key: str = ""
+    # Off by default: on a shared server a tenant must not reach the operator's private network.
+    allow_private_connectors: bool = False
+    # Stand-in EDR, SIEM, ticketing and response tooling. Never on for a real customer.
+    demo_mode: bool = False
+    # Control service only (platform_app.py). The API must never be given these.
+    admin_database_url: str = ""
+    keycloak_url: str | None = None
+    keycloak_client_secret: str = ""
     openbao_addr: str | None = None
     openbao_token: str | None = None
 

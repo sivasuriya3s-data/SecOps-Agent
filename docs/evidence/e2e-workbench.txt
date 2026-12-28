@@ -1,0 +1,20 @@
+# Workbench e2e against the live compose stack (make workbench), 2026-12-27T18:23:59Z
+# command: Playwright 1.66 container, PW_CHROMIUM=1 pnpm exec playwright test --reporter=list
+
+Running 13 tests using 1 worker
+
+  ✓   1 e2e/workbench.spec.ts:23:1 › bad password shows an error and stays on login (5.6s)
+  ✓   2 e2e/workbench.spec.ts:31:1 › unauthenticated visit redirects to login (2.0s)
+  ✓   3 e2e/workbench.spec.ts:36:1 › overview shows live metrics and the work that needs a human (25.9s)
+  ✓   4 e2e/workbench.spec.ts:44:1 › analyst runs an incident end to end (24.4s)
+  ✓   5 e2e/workbench.spec.ts:62:1 › command palette jumps to an incident and shows its reasoning path (12.9s)
+  ✓   6 e2e/workbench.spec.ts:73:1 › incident filters narrow the queue (4.6s)
+  ✓   7 e2e/workbench.spec.ts:81:1 › tier-0 incident shows the denied automatic action (2.9s)
+  ✓   8 e2e/workbench.spec.ts:89:1 › analyst sees the approval but cannot approve; approver can (10.4s)
+  ✓   9 e2e/workbench.spec.ts:106:1 › approver rolls back an executed isolation from the incident page (9.5s)
+  ✓  10 e2e/workbench.spec.ts:116:1 › query builder shows the query for review before it can run (13.0s)
+  ✓  11 e2e/workbench.spec.ts:130:1 › auditor sees an intact chain, exports a signed copy and sees honest integration status (23.5s)
+  ✓  12 e2e/workbench.spec.ts:143:1 › read-only user sees no write controls (6.2s)
+  ✓  13 e2e/workbench.spec.ts:154:1 › overview is usable on a phone-sized screen (7.3s)
+
+  13 passed (2.6m)

@@ -1,0 +1,51 @@
+# One host for everything: the app, /api and sign-in under /auth. Certificates are automatic.
+{$DOMAIN} {
+	{$TLS_DIRECTIVE}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# For an uptime monitor.
+	handle /healthz {
+		rewrite * /readyz
+		reverse_proxy api:8000
+	}
+
+	@control path /api/team /api/team/* /api/platform/*
+	handle @control {
+		request_body {
+			max_size 100KB
+		}
+		reverse_proxy platform:8000
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy api:8000
+	}
+
+	# The identity provider's admin console stays private; ./secops manages users.
+	@kcadmin path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*
+	handle @kcadmin {
+		respond 404
+	}
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+
+	handle {
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+			X-Frame-Options DENY
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		reverse_proxy web:3001
+	}
+}

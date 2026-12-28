@@ -4,9 +4,12 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-# NEXT_PUBLIC_* are baked in at build time; the browser reaches these on the host.
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000
-ARG NEXT_PUBLIC_KEYCLOAK_URL=http://localhost:8180
+# NEXT_PUBLIC_* are baked in at build time. The defaults suit production, where one host serves
+# the app, the API (/api) and sign-in (/auth), so one image works on any domain.
+ARG NEXT_PUBLIC_API_URL=""
+ARG NEXT_PUBLIC_KEYCLOAK_URL=/auth
+ARG NEXT_PUBLIC_CONTROL_URL=""
+ARG NEXT_PUBLIC_DEMO=""
 RUN pnpm build
 USER node
 EXPOSE 3001

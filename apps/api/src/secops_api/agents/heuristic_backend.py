@@ -53,7 +53,7 @@ class HeuristicBackend:
         ]
         return {
             "headline": f["title"],
-            "summary": f"{f['host']} showed activity our triage rated {f['verdict']}. "
+            "summary": f"{f['host']} showed activity our triage rated {str(f['verdict']).replace('_', ' ')}. "
             f"The case is {f['status']}.",
             "impact": f"{f['evidence_items']} evidence items collected.",
             "actions_taken": done or ["No automated action has run."],

@@ -18,6 +18,19 @@ ROUTES = {
 }
 
 
+def model_configured() -> bool:
+    """A hosted model needs its key; a self-hosted one is turned on with SECOPS_LLM_ENABLED=true."""
+    return bool(os.environ.get("ANTHROPIC_API_KEY")) or (
+        os.environ.get("SECOPS_LLM_ENABLED", "").lower() == "true"
+    )
+
+
+def _json(reply: str) -> str:
+    """Models often wrap JSON in a code fence; keep what is between the outer braces."""
+    i, j = reply.find("{"), reply.rfind("}")
+    return reply[i : j + 1] if 0 <= i < j else reply
+
+
 @dataclass
 class Completion:
     text: str
@@ -40,20 +53,32 @@ class LiteLLMBackend:
     """Real calls. Swap providers by changing the model string (e.g. sovereign/self-hosted).
     Langfuse tracing turns on when LANGFUSE_* env vars are set."""
 
-    def __init__(self) -> None:
+    routes = ROUTES
+    prefix: str | None = None  # None: SECOPS_MODEL_PREFIX decides
+    extra: dict[str, Any] = {}
+
+    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+        """cfg is a customer's own model; without it the server's environment decides."""
         import litellm
 
-        self.litellm = litellm
-        import os
+        if cfg:
+            self.routes = {"small": cfg["small"], "large": cfg["large"]}
+            self.prefix = "openai/" if cfg.get("url") else "anthropic/"
+            self.extra = {"api_key": cfg.get("api_key") or "none"}
+            if cfg.get("url"):
+                self.extra["api_base"] = cfg["url"]
 
+        self.litellm = litellm
+        litellm.drop_params = True  # some models reject temperature
         if os.environ.get("LANGFUSE_PUBLIC_KEY"):
             litellm.success_callback = ["langfuse"]
 
     def complete(self, model: str, messages: list[dict[str, str]]) -> Completion:
         # Key comes from the environment (ANTHROPIC_API_KEY), never from the repo. A model that
         # times out or errors falls back to the small model once, then the error propagates.
-        prefix = os.environ.get("SECOPS_MODEL_PREFIX", "anthropic/")
-        order = [model] if model == ROUTES["small"] else [model, ROUTES["small"]]
+        prefix = self.prefix or os.environ.get("SECOPS_MODEL_PREFIX", "anthropic/")
+        small = self.routes["small"]
+        order = [model] if model == small else [model, small]
         for i, m in enumerate(order):
             try:
                 r = self.litellm.completion(
@@ -62,13 +87,27 @@ class LiteLLMBackend:
                     temperature=0,
                     timeout=float(os.environ.get("SECOPS_LLM_TIMEOUT_S", "30")),
                     num_retries=1,
+                    **self.extra,
                 )
-                cost = float(self.litellm.completion_cost(completion_response=r) or 0)
-                return Completion(r.choices[0].message.content, cost)
+                try:
+                    cost = float(self.litellm.completion_cost(completion_response=r) or 0)
+                except Exception:  # noqa: BLE001 - self-hosted models have no price list
+                    cost = 0.0
+                return Completion(r.choices[0].message.content or "", cost)
             except Exception:  # noqa: BLE001 - provider errors vary; last one is re-raised
                 if i == len(order) - 1:
                     raise
         raise RuntimeError("unreachable")
+
+    def test(self) -> None:
+        for m in {*self.routes.values()}:
+            self.litellm.completion(
+                model=(self.prefix or "") + m,
+                messages=[{"role": "user", "content": "Reply with OK"}],
+                max_tokens=16,
+                timeout=30,
+                **self.extra,
+            )
 
 
 class LLMGateway:
@@ -100,7 +139,7 @@ class LLMGateway:
         t = str(tenant)
         if self.spent[t] >= self.budgets.get(t, self.default):
             raise BudgetExceeded(f"tenant {t} over budget")
-        model = ROUTES[tier]
+        model = getattr(self.backend, "routes", ROUTES)[tier]
         messages = [
             {"role": "system", "content": system},
             # Untrusted content is fenced; the system prompt says to treat it as data only.
@@ -128,7 +167,7 @@ class LLMGateway:
                     }
                 )
             try:
-                return schema.model_validate_json(c.text)
+                return schema.model_validate_json(_json(c.text))
             except ValidationError as e:
                 last = e
         raise OutputInvalid(str(last))

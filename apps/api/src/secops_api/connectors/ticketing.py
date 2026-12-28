@@ -45,6 +45,9 @@ class JiraConnector(TicketConnector):
         r.raise_for_status()
         return {"id": r.json()["key"], "system": "jira", "title": title}
 
+    def test(self) -> None:
+        self.c.get(f"/rest/api/2/project/{self.project}").raise_for_status()
+
 
 class ServiceNowConnector(TicketConnector):
     def __init__(
@@ -63,3 +66,6 @@ class ServiceNowConnector(TicketConnector):
         )
         r.raise_for_status()
         return {"id": r.json()["result"]["number"], "system": "servicenow", "title": title}
+
+    def test(self) -> None:
+        self.c.get("/api/now/table/incident", params={"sysparm_limit": 1}).raise_for_status()

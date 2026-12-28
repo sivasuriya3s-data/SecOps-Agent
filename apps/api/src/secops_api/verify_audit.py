@@ -4,23 +4,26 @@ Needs a role that can read all tenants (the app role is RLS-scoped, so it cannot
 import hashlib
 import json
 import sys
+from collections.abc import Iterable
+from typing import Any
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 
 GENESIS = "0" * 64
 
 
-def verify(url: str) -> tuple[int, list[str]]:
-    rows = (
-        create_engine(url)
-        .connect()
-        .execute(
+def verify(url: str = "", eng: Engine | None = None) -> tuple[int, list[str]]:
+    with (eng or create_engine(url)).connect() as c:
+        rows = c.execution_options(stream_results=True, yield_per=2000).execute(
             text(
                 "SELECT tenant_id, seq, actor, action, detail, prev_hash, hash "
                 "FROM audit_log ORDER BY tenant_id, seq"
             )
         )
-    )
+        return _check(rows)
+
+
+def _check(rows: Iterable[Any]) -> tuple[int, list[str]]:
     n = 0
     bad: list[str] = []
     last: dict[object, str] = {}
