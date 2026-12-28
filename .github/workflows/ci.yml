@@ -47,7 +47,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: chmod +x install.sh secops && ./install.sh | tee install.log | sed 's/^Temporary password:.*/Temporary password: ***/'
+      - run: |
+          chmod +x install.sh secops
+          # The log keeps the real temporary password for the next step; the console shows it masked.
+          ./install.sh | tee install.log | sed 's/^Temporary password:.*/Temporary password: ***/'
         shell: bash
         working-directory: deploy/production
         env: {DOMAIN: localhost, ORG: Acme, ADMIN_USER: asha, ADMIN_EMAIL: asha@example.test}
