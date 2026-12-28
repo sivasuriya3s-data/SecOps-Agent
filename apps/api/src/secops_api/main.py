@@ -8,8 +8,8 @@ from .auth import Principal, current_principal, require_role, signing_key
 from .db import engine, tenant_session
 from .ingest.alerts import router as alerts_router
 from .models import AuditEvent
-from .settings import get_settings
 from .reports import router as reports_router
+from .settings import get_settings
 from .setup_api import router as setup_router
 from .telemetry import setup_logging, setup_tracing, tag_tenant
 from .workbench import router as workbench_router
