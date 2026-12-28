@@ -1,3 +1,4 @@
+import asyncio
 import os
 from typing import Any
 from uuid import uuid4
@@ -56,3 +57,56 @@ async def test_wazuh_alert_opens_exactly_one_case_even_if_delivered_twice(tenant
     with tenant_session(tid, eng) as s:
         n = s.execute(text("SELECT count(*) FROM cases WHERE host='lab-host'")).scalar()
     assert n == 1
+
+
+async def test_parked_message_is_listed_without_contents_and_leaves_when_replayed() -> None:
+    bus, tag = NatsBus(os.environ["NATS_URL"]), uuid4().hex[:8]
+    subj = f"t.{uuid4()}.raw.{tag}"
+
+    def broken(_: dict[str, Any]) -> None:
+        raise ValueError(f"bad {tag}")
+
+    await bus.publish(subj, {"secret": "customer data"})
+    for _ in range(4):
+        await bus.consume(subj, f"d{tag}", broken)
+        await asyncio.sleep(0.3)
+    mine = [d for d in await bus.dlq_list(1000) if d["subject"] == subj]
+    assert len(mine) == 1 and tag in mine[0]["error"] and "customer data" not in str(mine)
+    await bus.replay_dlq()
+    assert not [d for d in await bus.dlq_list(1000) if d["subject"] == subj]
+    seen: list[Any] = []
+    await bus.consume(subj, f"d{tag}", seen.append)  # it really is back in the queue
+    assert seen == [{"secret": "customer data"}]
+    await bus.close()
+
+
+async def test_parallel_alerts_on_one_host_still_make_one_case(tenant: Any, pg_urls: Any) -> None:
+    from sqlalchemy import create_engine
+
+    from secops_api.ingest.alerts import AlertIn, to_message
+
+    tid, eng = tenant
+    with create_engine(pg_urls[0]).begin() as c:
+        c.execute(
+            text(
+                "UPDATE tenants SET config=jsonb_build_object('correlation_minutes',30) WHERE id=:i"
+            ),
+            {"i": tid},
+        )
+    bus = NatsBus(os.environ["NATS_URL"])
+    msgs = [
+        to_message(
+            AlertIn(title=f"a{i}", severity=3, host=f"h{i % 4}", external_id=str(i)), str(tid)
+        )
+        for i in range(40)
+    ]
+    await bus.publish_many([(f"t.{tid}.raw.alert", m) for m in msgs + msgs[:10]])  # some twice
+    n = 0
+    while n < 50:
+        n += await bus.consume(
+            f"t.{tid}.raw.>", f"p{tid.hex[:6]}", handler(build_pipeline(eng)), 50, 8
+        )
+    with tenant_session(tid, eng) as s:
+        got = s.execute(text("SELECT count(*), sum(alert_count) FROM cases")).one()
+    assert tuple(got) == (4, 40)
+    await bus.close()

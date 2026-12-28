@@ -44,6 +44,12 @@ class Orchestrator:
     ) -> None:
         self.policy, self.graph, self.cfg = policy, graph, tenant_config or {}
 
+    def _cfg(self, s: Session, tid: UUID) -> dict[str, Any]:
+        """Only the settings policy understands; the tenant's own values win."""
+        own = s.execute(text("SELECT config FROM tenants WHERE id=:i"), {"i": tid}).scalar() or {}
+        keep = ("blast_threshold", "require_approval")
+        return {**self.cfg, **{k: own[k] for k in keep if k in own}}
+
     def _input(
         self,
         tid: UUID,
@@ -51,12 +57,13 @@ class Orchestrator:
         kind: str,
         a: dict[str, Any],
         approvals: list[dict[str, Any]],
+        cfg: dict[str, Any],
     ) -> dict[str, Any]:
         t = str(tid)
         br = self.graph.blast_radius(t, a["target"])
         return {
             "tenant": t,
-            "tenant_config": self.cfg,
+            "tenant_config": cfg,
             "now": int(time.time()),
             "actor": {"id": actor_id, "kind": kind},
             "action": {
@@ -77,10 +84,18 @@ class Orchestrator:
         }
 
     def propose_action(
-        self, s: Session, tid: UUID, agent: str, case_id: UUID | None, action: dict[str, Any]
+        self,
+        s: Session,
+        tid: UUID,
+        agent: str,
+        case_id: UUID | None,
+        action: dict[str, Any],
+        kind: str = "agent",
     ) -> tuple[UUID, dict[str, Any]]:
-        require(agent, "propose_containment")
-        d = self.policy.decide(self._input(tid, agent, "agent", action, []))
+        """kind="human" is a person asking for an action; the API has already checked their role."""
+        if kind == "agent":
+            require(agent, "propose_containment")
+        d = self.policy.decide(self._input(tid, agent, kind, action, [], self._cfg(s, tid)))
         status = {"allow": "approved", "deny": "denied", "needs_approval": "pending_approval"}[
             d["result"]
         ]
@@ -98,7 +113,11 @@ class Orchestrator:
                 "ty": action["type"],
                 "tg": action["target"],
                 "p": json.dumps(
-                    {"reversible": action.get("reversible", True), **action.get("params", {})}
+                    {
+                        **action.get("params", {}),
+                        "reversible": action.get("reversible", True),
+                        "requester_kind": kind,
+                    }
                 ),
                 "r": agent,
                 "st": status,
@@ -142,7 +161,10 @@ class Orchestrator:
         )
         action = {"type": row["type"], "target": row["target"], **(row["params"] or {})}
         # The requester is the actor of record, so requester != approver is enforced by Rego.
-        d = self.policy.decide(self._input(tid, row["requester"], "agent", action, [appr]))
+        kind = (row["params"] or {}).get("requester_kind", "agent")
+        d = self.policy.decide(
+            self._input(tid, row["requester"], kind, action, [appr], self._cfg(s, tid))
+        )
         new = "approved" if d["result"] == "allow" else "pending_approval"
         s.execute(
             text(

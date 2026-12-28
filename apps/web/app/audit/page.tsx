@@ -26,6 +26,14 @@ function Audit() {
     return (rows ?? []).filter((r) => !n || `${r.actor} ${r.action} ${JSON.stringify(r.detail)}`.toLowerCase().includes(n)).reverse();
   }, [rows, q]);
 
+  const [more, setMore] = useState(true);
+  async function older() {
+    try {
+      const page = await api<Row[]>(`/api/v1/audit?before=${rows![0].seq}`);
+      setMore(page.length === 200); setRows([...page, ...rows!]);
+    } catch (e) { setErr((e as Error).message); }
+  }
+
   async function exportChain() {
     setExpErr("");
     try {
@@ -47,15 +55,15 @@ function Audit() {
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Entries</p>
-          <p className="tabular mt-1 text-2xl font-semibold">{rows.length}</p>
+          <p className="text-muted">Entries loaded</p>
+          <p className="tabular mt-1 text-2xl font-semibold">{rows.length}{rows.length % 200 === 0 && rows.length > 0 ? "+" : ""}</p>
         </div>
         <div className="rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Chain linkage</p>
+          <p className="text-muted">Chain linkage</p>
           <p className={`mt-1 text-2xl font-semibold ${broken ? "text-danger" : "text-ok"}`}>{broken ? `${broken} broken` : "Intact"}</p>
         </div>
         <div className="rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Signed export</p>
+          <p className="text-muted">Signed export</p>
           {exp ? <p className={`mt-1 font-semibold ${exp.chain_valid ? "text-ok" : "text-danger"}`}>{exp.chain_valid ? "Hashes re-verified" : "Chain invalid"} · {exp.count} entries
             <span className="block truncate font-mono text-xs font-normal text-faint" title={exp.hmac_sha256}>HMAC {exp.hmac_sha256.slice(0, 24)}…</span></p>
             : <p className="mt-1 text-muted">{expErr || "Not exported this session"}</p>}
@@ -85,6 +93,7 @@ function Audit() {
           </table>
         )}
       </TableWrap>
+      {rows.length >= 200 && more && <div className="mt-4 text-center"><Button onClick={older}>Load older entries</Button></div>}
     </div>
   );
 }

@@ -1,3 +1,5 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 deploy/lab/agent/secops-* text eol=lf
+deploy/production/** text eol=lf
+deploy/integrations/** text eol=lf

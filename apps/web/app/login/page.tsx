@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { login } from "@/lib/api";
+import { DEMO, demoLogin, startLogin } from "@/lib/api";
 import { Icon, type IconName } from "@/components/icons";
 import { ErrorBox } from "@/components/ui";
 
@@ -10,7 +10,7 @@ const POINTS: [IconName, string, string][] = [
   ["lock", "Policy decides what may run", "OPA checks each containment action. Tier-0 assets and wide blast radius always need a human."],
   ["scroll", "Every decision is on the record", "Agent, policy and human decisions land in a hash-chained, exportable audit log."],
 ];
-const DEMO = ["analyst", "approver", "auditor", "admin", "readonly"];
+const ACCOUNTS = ["analyst", "approver", "auditor", "admin", "readonly"];
 
 export default function Login() {
   const router = useRouter();
@@ -21,7 +21,7 @@ export default function Login() {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await login(user, pw); router.replace("/"); }
+    try { await demoLogin(user, pw); router.replace("/"); }
     catch (x) { setErr((x as Error).message); setBusy(false); }
   }
   return (
@@ -49,7 +49,16 @@ export default function Login() {
         <div className="w-full max-w-sm">
           <h1 className="text-2xl font-semibold tracking-tight">Sign in to SecOps Workbench</h1>
           <p className="mt-1 text-muted">Use your organisation account.</p>
-          <form onSubmit={submit} className="mt-8 space-y-4">
+          {!DEMO && (
+            <div className="mt-8 space-y-4">
+              {err && <ErrorBox msg={err} />}
+              <button disabled={busy} onClick={() => { setBusy(true); startLogin().catch(() => { setErr("Sign-in needs a secure (https) connection."); setBusy(false); }); }}
+                className="h-11 w-full rounded-lg bg-brand font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-60">
+                {busy ? "Opening sign-in…" : "Continue to sign in"}
+              </button>
+            </div>
+          )}
+          {DEMO && <><form onSubmit={submit} className="mt-8 space-y-4">
             <label className="block text-sm font-medium">Username
               <input name="username" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" required
                 className="mt-1.5 h-10 w-full rounded-lg border border-hairline bg-surface px-3 font-normal" />
@@ -66,12 +75,12 @@ export default function Login() {
           <div className="mt-8 rounded-lg border border-hairline bg-surface p-3">
             <p className="text-xs text-muted">Demo realm accounts (development only; password equals username):</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {DEMO.map((d) => (
+              {ACCOUNTS.map((d) => (
                 <button key={d} type="button" onClick={() => { setUser(d); setPw(d); }}
                   className="rounded-md border border-hairline px-2 py-1 font-mono text-xs text-muted hover:bg-surface-2 hover:text-ink">{d}</button>
               ))}
             </div>
-          </div>
+          </div></>}
         </div>
       </main>
     </div>

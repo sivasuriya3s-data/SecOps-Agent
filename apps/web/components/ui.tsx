@@ -50,7 +50,7 @@ export function Card({ title, action, children, className = "", id }: {
   title?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string;
 }) {
   return (
-    <section aria-labelledby={title && id ? id : undefined} className={`rounded-xl border border-hairline bg-surface ${className}`}>
+    <section aria-labelledby={title && id ? id : undefined} className={`rounded-xl border border-hairline bg-surface shadow-panel ${className}`}>
       {title && (
         <header className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
           <h2 id={id} className="text-sm font-semibold">{title}</h2>
@@ -62,18 +62,41 @@ export function Card({ title, action, children, className = "", id }: {
   );
 }
 
-const ACCENT = { danger: "#f87171", warn: "#fbbf24", ok: "#34d399" };
+type Item = { label: string; value: string; hint?: string; tone?: "danger" | "warn"; hintTone?: "ok" | "danger" };
 
-export function Stat({ label, value, hint, tone, icon }: { label: string; value: string; hint?: string; tone?: "danger" | "warn" | "ok"; icon?: React.ReactNode }) {
-  const c = tone ? { danger: "text-danger", warn: "text-warn", ok: "text-ok" }[tone] : "text-ink";
+/** One strip of figures, divided by hairlines. Colour appears only when a number needs action. */
+export function Stats({ label, items }: { label: string; items: Item[] }) {
   return (
-    <div className="stat rounded-xl border border-hairline bg-surface p-4 transition-colors duration-200 hover:border-surface-3"
-      style={{ "--accent": tone ? ACCENT[tone] : "#2563eb" } as React.CSSProperties}>
-      <p className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-wide text-muted">{label}<span className="text-faint">{icon}</span></p>
-      <p className={`tabular mt-2 text-2xl font-semibold ${c}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-faint">{hint}</p>}
+    <section aria-label={label} className="overflow-hidden rounded-xl border border-hairline bg-hairline shadow-panel">
+      <dl className="grid grid-cols-2 gap-px sm:grid-cols-3 xl:grid-flow-col xl:auto-cols-fr xl:grid-cols-none">
+        {items.map((x) => (
+          <div key={x.label} className="bg-surface px-4 py-3.5">
+            <dt className="text-muted">{x.label}</dt>
+            <dd className={`mt-1 text-2xl font-semibold tracking-tight ${x.tone === "danger" ? "text-danger" : x.tone === "warn" ? "text-warn" : ""}`}>{x.value}</dd>
+            {x.hint && <dd className={`mt-0.5 text-xs ${x.hintTone === "ok" ? "text-ok" : x.hintTone === "danger" ? "text-danger" : "text-faint"}`}>{x.hint}</dd>}
+          </div>
+        ))}
+        {items.length % 2 === 1 && <div aria-hidden="true" className="bg-surface sm:hidden" />}
+        {items.length % 3 > 0 && <div aria-hidden="true" className={`hidden bg-surface sm:block xl:hidden ${items.length % 3 === 1 ? "col-span-2" : ""}`} />}
+      </dl>
+    </section>
+  );
+}
+
+export function Segmented<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-lg border border-hairline bg-surface p-0.5">
+      {options.map(([k, l]) => (
+        <button key={k} aria-pressed={value === k} onClick={() => onChange(k)}
+          className={`min-h-8 rounded-md px-3 font-medium transition-colors ${value === k ? "bg-surface-3 text-ink" : "text-muted hover:text-ink"}`}>{l}</button>
+      ))}
     </div>
   );
+}
+
+export function duration(s: number): string {
+  if (!s) return "—";
+  return s < 60 ? `${s.toFixed(s < 10 ? 1 : 0)} s` : s < 3600 ? `${(s / 60).toFixed(1)} min` : s < 86400 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
 }
 
 export function PageHeader({ title, desc, actions }: { title: string; desc?: React.ReactNode; actions?: React.ReactNode }) {
@@ -105,6 +128,8 @@ export function Button({ variant = "secondary", className = "", ...p }: React.Bu
 export function TableWrap({ label, children, className = "rounded-xl border border-hairline bg-surface" }: { label: string; children: React.ReactNode; className?: string }) {
   return <div role="region" aria-label={label} tabIndex={0} className={`overflow-x-auto ${className}`}>{children}</div>;
 }
+
+export const FIELD = "h-9 rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink placeholder:text-faint";
 
 export function Empty({ title, hint }: { title: string; hint: string }) {
   return (

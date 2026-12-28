@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, can, getSession, logout, type Session } from "@/lib/api";
+import { DEMO, api, can, getSession, logout, type Session } from "@/lib/api";
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
 
@@ -16,10 +16,16 @@ const NAV: { group: string; items: Item[] }[] = [
   ] },
   { group: "Investigate", items: [
     { href: "/query", label: "Query builder", icon: "search", roles: ["admin", "analyst"] },
+    { href: "/reports", label: "Reports", icon: "chart", roles: ALL },
   ] },
   { group: "Govern", items: [
     { href: "/audit", label: "Audit trail", icon: "scroll", roles: ["admin", "auditor"] },
     { href: "/integrations", label: "Integrations", icon: "plug", roles: ALL },
+  ] },
+  { group: "Manage", items: [
+    { href: "/team", label: "Team", icon: "users", roles: ["admin"] },
+    { href: "/settings", label: "Settings", icon: "gear", roles: ["admin"] },
+    { href: "/platform", label: "Platform", icon: "server", roles: ["platform-admin"] },
   ] },
 ];
 
@@ -42,7 +48,7 @@ function Nav({ s, path, pending, onNavigate }: { s: Session; path: string; pendi
         if (!items.length) return null;
         return (
           <div key={g.group} className="mb-5">
-            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-faint">{g.group}</p>
+            <p className="mb-1 px-3 text-xs text-faint">{g.group}</p>
             <ul className="space-y-0.5">
               {items.map((n) => {
                 const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
@@ -69,11 +75,26 @@ function Nav({ s, path, pending, onNavigate }: { s: Session; path: string; pendi
   );
 }
 
+function ThemeToggle() {
+  const [light, setLight] = useState(false);
+  useEffect(() => { setLight(document.documentElement.dataset.theme === "light"); }, []);
+  const flip = () => {
+    const next = light ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("secops.theme", next);
+    setLight(!light);
+  };
+  return (
+    <button onClick={flip} aria-label={`Switch to ${light ? "dark" : "light"} theme`} title={`Switch to ${light ? "dark" : "light"} theme`}
+      className="grid h-9 w-9 place-items-center rounded-lg border border-hairline bg-surface text-muted hover:text-ink"><Icon name={light ? "moon" : "sun"} /></button>
+  );
+}
+
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
       <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-white"><Icon name="shield" /></span>
-      <div className="leading-tight">
+      <div className="leading-snug">
         <p className="font-semibold">SecOps Workbench</p>
         <p className="text-xs text-faint">Governed autonomous response</p>
       </div>
@@ -93,7 +114,7 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
     if (s) api<{ pending_approvals: number }>("/api/v1/metrics").then((m) => setPending(m.pending_approvals)).catch(() => undefined);
   }, [s, path]);
   if (!s) return <p role="status" className="p-8 text-muted">Loading…</p>;
-  const signOut = () => { logout(); router.replace("/login"); };
+  const signOut = () => logout();
   const search = (e: React.FormEvent) => { e.preventDefault(); router.push(`/incidents?q=${encodeURIComponent(q)}`); };
 
   return (
@@ -103,7 +124,7 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
         <div className="border-b border-hairline px-4 py-4"><Brand /></div>
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4"><Nav s={s} path={path} pending={pending} /></nav>
         <div className="border-t border-hairline p-4">
-          <p className="truncate font-medium">{s.user}</p>
+          <p className="truncate font-medium">{s.name || s.user}</p>
           <p className="truncate text-xs text-faint">{s.roles.join(" · ")}</p>
           <button onClick={signOut} className="mt-3 inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
             <Icon name="logout" /> Sign out
@@ -129,7 +150,7 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas/90 px-4 backdrop-blur md:px-8">
+        <header className="topbar sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas px-4 md:px-8">
           <button aria-label="Open navigation" onClick={() => setOpen(true)} className="grid h-10 w-10 place-items-center rounded-lg hover:bg-surface-2 md:hidden"><Icon name="menu" /></button>
           <form role="search" onSubmit={search} className="relative min-w-0 flex-1 md:max-w-md">
             <label htmlFor="global-search" className="sr-only">Search incidents</label>
@@ -140,8 +161,9 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
           <button onClick={() => setCmdk(true)} className="hidden h-9 items-center gap-2 rounded-lg border border-hairline bg-surface px-3 text-sm text-muted hover:text-ink lg:inline-flex">
             Jump to… <kbd className="rounded border border-hairline px-1.5 text-[10px] text-faint">Ctrl K</kbd>
           </button>
-          <div className="ml-auto hidden items-center gap-3 sm:flex">
-            <span className="rounded-full border border-warn/40 bg-warn/10 px-2.5 py-0.5 text-xs font-medium text-warn">Demo tenant · synthetic data</span>
+          <div className="ml-auto flex items-center gap-3">
+            {DEMO && <span className="hidden rounded-full sm:inline border border-warn/40 bg-warn/10 px-2.5 py-0.5 text-xs font-medium text-warn">Demo tenant · synthetic data</span>}
+            <ThemeToggle />
           </div>
         </header>
         <main id="main" className="min-w-0 flex-1 px-4 py-6 md:px-8">{children(s)}</main>

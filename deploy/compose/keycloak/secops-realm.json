@@ -18,6 +18,10 @@
       },
       {
         "name": "read-only"
+      },
+      {
+        "name": "platform-admin",
+        "description": "Runs this server: customers, health, backups"
       }
     ]
   },
@@ -40,7 +44,8 @@
         ]
       },
       "realmRoles": [
-        "admin"
+        "admin",
+        "platform-admin"
       ],
       "firstName": "Admin",
       "lastName": "Demo"
@@ -136,6 +141,19 @@
       ],
       "firstName": "Readonly",
       "lastName": "Demo"
+    },
+    {
+      "username": "service-account-secops-admin",
+      "enabled": true,
+      "serviceAccountClientId": "secops-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users",
+          "view-realm"
+        ]
+      }
     }
   ],
   "clients": [
@@ -183,6 +201,28 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "secops-admin",
+      "secret": "dev-only-admin-client-secret",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false
     }
-  ]
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"validations\": {\"length\": {\"min\": 2, \"max\": 60}, \"username-prohibited-characters\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}, {\"name\": \"email\", \"validations\": {\"email\": {}, \"length\": {\"max\": 254}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}, {\"name\": \"firstName\", \"validations\": {\"length\": {\"max\": 100}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"lastName\", \"validations\": {\"length\": {\"max\": 100}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"tenant_id\", \"validations\": {\"length\": {\"min\": 36, \"max\": 36}}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}}]}"
+          ]
+        }
+      }
+    ]
+  }
 }

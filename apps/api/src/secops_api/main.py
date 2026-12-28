@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import select, text
@@ -6,8 +6,11 @@ from sqlalchemy import select, text
 from . import audit, errors
 from .auth import Principal, current_principal, require_role, signing_key
 from .db import engine, tenant_session
+from .ingest.alerts import router as alerts_router
 from .models import AuditEvent
 from .settings import get_settings
+from .reports import router as reports_router
+from .setup_api import router as setup_router
 from .telemetry import setup_logging, setup_tracing, tag_tenant
 from .workbench import router as workbench_router
 
@@ -28,10 +31,15 @@ def me(p: Annotated[Principal, Depends(tenant_principal)]) -> dict[str, object]:
 @v1.get("/audit")
 def list_audit(
     p: Annotated[Principal, Depends(require_role("auditor", "admin"))],
+    before: int | None = None,
 ) -> list[dict[str, object]]:
+    """The newest 200 entries (or the 200 before `before`), oldest first within the page."""
     tag_tenant(str(p.tenant_id))
     with tenant_session(p.tenant_id) as s:
-        rows = s.scalars(select(AuditEvent).order_by(AuditEvent.seq).limit(200)).all()
+        q = select(AuditEvent).order_by(AuditEvent.seq.desc()).limit(200)
+        if before is not None:
+            q = q.where(AuditEvent.seq < before)
+        rows = list(reversed(s.scalars(q).all()))
         return [
             {
                 "seq": r.seq,
@@ -102,17 +110,17 @@ def add_event(p: Annotated[Principal, Depends(require_role("admin", "analyst"))]
 
 
 def _wire_services(app: FastAPI) -> None:
-    """Demo wiring: fake connectors and an in-memory graph. shortcut: real MCP connectors and
-    Neo4j are selected here by config in Phase 8; policy always comes from OPA."""
+    """Policy (OPA) and the graph are server-wide. EDR, SIEM, ticketing and response tooling
+    belong to each tenant (services.py); the stand-ins below exist only in demo mode."""
     import os
     from pathlib import Path
 
-    from .connectors.fakes import FakeEdr, FakeSiem
+    from .connectors.fakes import FakeSiem
     from .connectors.ticketing import FakeTicketing
     from .control.orchestrator import Orchestrator
     from .control.policy import OpaHttp
     from .graph.store import GraphStore, InMemoryGraph, import_cmdb
-    from .response.actions import Executor, FakeEnvironment
+    from .services import demo_executor
 
     st = get_settings()
     g: GraphStore = InMemoryGraph()
@@ -123,19 +131,16 @@ def _wire_services(app: FastAPI) -> None:
     csv = os.environ.get("SECOPS_CMDB_CSV")
     if csv and (tenant := os.environ.get("SECOPS_DEMO_TENANT")):
         import_cmdb(g, tenant, Path(csv).read_text())
-    app.state.orch = Orchestrator(OpaHttp(get_settings().opa_url), g)
-    hosts = {"web-1", "app-1", "dc-1"}
-    if csv:  # every CMDB host is known to the stand-in EDR
-        hosts |= {ln.split(",")[0] for ln in Path(csv).read_text().splitlines()[1:] if ln}
-    edr: Any = FakeEdr({h: {} for h in hosts})
-    if st.wazuh_url:  # real EDR: containment goes through Wazuh active response
-        from .connectors.wazuh import WazuhEdr
+    app.state.orch = Orchestrator(OpaHttp(st.opa_url), g)
+    app.state.executor = demo_executor()
+    app.state.siem = (
+        FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}]) if st.demo_mode else None
+    )
+    app.state.tickets = FakeTicketing() if st.demo_mode else None
+    from .ingest.bus import NatsBus
 
-        edr = WazuhEdr(st.wazuh_url, st.wazuh_user, st.wazuh_password, verify=st.wazuh_verify_tls)
-    app.state.executor = Executor(edr, FakeEnvironment())
-    app.state.siem = FakeSiem([{"host": "web-1", "msg": "powershell -enc ..."}])
-    app.state.tickets = FakeTicketing()
     app.state.nats_url = st.nats_url
+    app.state.bus = NatsBus(st.nats_url) if st.nats_url else None
 
 
 def create_app() -> FastAPI:
@@ -173,6 +178,9 @@ def create_app() -> FastAPI:
     _wire_services(app)
     app.include_router(v1)
     app.include_router(workbench_router)
+    app.include_router(alerts_router)
+    app.include_router(setup_router)
+    app.include_router(reports_router)
     setup_tracing(app)
     return app
 

@@ -12,6 +12,7 @@ class GraphStore(Protocol):
     def tier(self, tenant: str, name: str) -> int | None: ...
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]: ...
     def neighbours(self, tenant: str, name: str) -> list[str]: ...
+    def replace(self, tenant: str, rows: list[dict[str, Any]]) -> None: ...
 
 
 class InMemoryGraph:
@@ -32,6 +33,18 @@ class InMemoryGraph:
 
     def neighbours(self, tenant: str, name: str) -> list[str]:
         return [d for _, d in self.out.get((tenant, name), [])]
+
+    def replace(self, tenant: str, rows: list[dict[str, Any]]) -> None:
+        """rows: name, kind, tier, depends_on (list)."""
+        for k in [k for k in self.nodes if k[0] == tenant]:
+            del self.nodes[k]
+        for k in [k for k in self.out if k[0] == tenant]:
+            del self.out[k]
+        for r in rows:
+            self.add_asset(tenant, r["name"], r["tier"], r["kind"])
+        for r in rows:
+            for d in r["depends_on"]:
+                self.add_edge(tenant, r["name"], "depends_on", d)
 
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]:
         """Everything reachable from host over any edge (depth-limited), tenant-scoped."""
@@ -96,6 +109,26 @@ class Neo4jGraph:
             n=name,
         )
         return [x["n"] for x in r]
+
+    def replace(self, tenant: str, rows: list[dict[str, Any]]) -> None:
+        """One transaction, so policy never sees a half-loaded inventory."""
+        with self.drv.session() as s:
+            s.run("CREATE INDEX asset_key IF NOT EXISTS FOR (a:Asset) ON (a.tenant, a.name)")
+            with s.begin_transaction() as tx:
+                tx.run("MATCH (a:Asset {tenant:$t}) DETACH DELETE a", t=tenant)
+                tx.run(
+                    "UNWIND $rows AS r CREATE (:Asset "
+                    "{tenant:$t, name:r.name, tier:r.tier, kind:r.kind})",
+                    t=tenant,
+                    rows=rows,
+                )
+                tx.run(
+                    "UNWIND $rows AS r UNWIND r.depends_on AS d "
+                    "MATCH (a:Asset {tenant:$t,name:r.name}), (b:Asset {tenant:$t,name:d}) "
+                    "CREATE (a)-[:REL {type:'depends_on'}]->(b)",
+                    t=tenant,
+                    rows=rows,
+                )
 
     def blast_radius(self, tenant: str, host: str) -> dict[str, Any]:
         r = self._run(

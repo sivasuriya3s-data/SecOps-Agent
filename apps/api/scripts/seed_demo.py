@@ -29,6 +29,7 @@ cmdb = Path(os.environ["SECOPS_CMDB_CSV"]).read_text()
 import_cmdb(g, str(TID), cmdb)
 with tenant_session(TID, eng) as s:
     load(s, TID)
+HeuristicBackend.PRICE = dict.fromkeys(HeuristicBackend.PRICE, 0.0)  # no model ran, so no cost
 edr = FakeEdr({ln.split(",")[0]: {} for ln in cmdb.splitlines()[1:] if ln})
 svc = r.Services(
     eng,

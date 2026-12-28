@@ -5,6 +5,7 @@ import { api, can, type Session } from "@/lib/api";
 import type { Approval } from "@/lib/types";
 import { Shell } from "@/components/Shell";
 import { Icon } from "@/components/icons";
+import { actorName } from "@/components/Activity";
 import { Badge, Button, Empty, ErrorBox, Loading, PageHeader, human } from "@/components/ui";
 
 function Inbox({ s }: { s: Session }) {
@@ -21,7 +22,7 @@ function Inbox({ s }: { s: Session }) {
     try {
       const r = await api<{ status: string; reasons?: string }>(`/api/v1/approvals/${a.id}/${how}`, { method: "POST" });
       setMsg(how === "reject" ? `Rejected ${human(a.type)} on ${a.target}. It will not run.`
-        : r.status === "executed" ? "Approved and executed." : `Not approved: ${r.reasons ?? r.status}`);
+        : r.status === "executed" ? "Approved and executed." : r.status === "failed" ? `Approved, but it did not run: ${r.reasons}` : `Not approved: ${human(r.reasons ?? r.status)}`);
       await load();
     } catch (e) { setErr((e as Error).message); }
     finally { setBusy(""); }
@@ -46,7 +47,8 @@ function Inbox({ s }: { s: Session }) {
                     {typeof i.decision.blast_radius === "number" && <Badge tone="muted">blast radius {i.decision.blast_radius}</Badge>}
                   </div>
                   <h2 className="text-base font-semibold">{human(i.type)} on <span className="font-mono">{i.target}</span></h2>
-                  <p className="mt-1 text-muted">Proposed by {i.requester}. Policy: {i.decision.reasons.map(human).join(", ")}.</p>
+                  <p className="mt-1 text-muted">Requested by {actorName(i.requester, i.requested_by)}. Policy: {i.decision.reasons.map(human).join(", ")}.</p>
+                  {i.reason && <p className="mt-1">“{i.reason}”</p>}
                   {i.case_id && <Link href={`/incidents/${i.case_id}`} className="mt-2 inline-flex items-center gap-1 text-sm text-link hover:underline">View incident <Icon name="arrow" className="h-3.5 w-3.5" /></Link>}
                 </div>
                 {approver ? (

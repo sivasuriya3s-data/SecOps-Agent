@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Wazuh integration: sends each alert to SecOps Workbench. Standard library only.
+
+Install on the Wazuh manager as /var/ossec/integrations/custom-secops (owner root:wazuh, mode 750):
+
+  <integration>
+    <name>custom-secops</name>
+    <hook_url>https://secops.example.com/api/v1/alerts/wazuh</hook_url>
+    <api_key>sk....</api_key>        <!-- Settings > API keys, "Send alerts only" -->
+    <level>5</level>
+    <alert_format>json</alert_format>
+  </integration>
+"""
+
+import sys
+import time
+import urllib.error
+import urllib.request
+
+
+def main() -> int:
+    alert_file, api_key, hook_url = sys.argv[1:4]
+    if not hook_url.startswith("https://"):
+        print("hook_url must be https", file=sys.stderr)
+        return 1
+    with open(alert_file, "rb") as f:
+        body = f.read()
+    req = urllib.request.Request(
+        hook_url,
+        data=body,
+        headers={"Authorization": f"ApiKey {api_key}", "Content-Type": "application/json"},
+    )
+    why = ""
+    for wait in (1, 3, 9, 0):  # resending is safe: the alert id is ignored the second time
+        try:
+            urllib.request.urlopen(req, timeout=10).close()
+            return 0
+        except urllib.error.HTTPError as e:
+            why = f"HTTP {e.code}"
+            if e.code not in (429, 500, 502, 503, 504):
+                break
+        except OSError as e:
+            why = str(e)
+        time.sleep(wait)
+    print(f"alert not delivered: {why}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

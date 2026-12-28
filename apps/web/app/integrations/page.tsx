@@ -1,18 +1,20 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, can } from "@/lib/api";
 import { Shell } from "@/components/Shell";
 import { Icon } from "@/components/icons";
 import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 
-type I = { name: string; vendor: string; mode: "real" | "mock" | "off" };
+type I = { name: string; vendor: string; mode: "real" | "mock" | "down" | "off" };
 const MODE = {
   real: { tone: "ok" as const, label: "Connected", hint: "Live system" },
   mock: { tone: "warn" as const, label: "Stand-in", hint: "Synthetic data, not a live system" },
-  off: { tone: "muted" as const, label: "Not configured", hint: "Turned off on this deployment" },
+  down: { tone: "danger" as const, label: "Failing", hint: "The last connection test failed" },
+  off: { tone: "muted" as const, label: "Not connected", hint: "Actions that need it are recorded as failed" },
 };
 
-function Integrations() {
+function Integrations({ admin }: { admin: boolean }) {
   const [items, setItems] = useState<I[] | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => { api<I[]>("/api/v1/integrations").then(setItems).catch((e) => setErr(e.message)); }, []);
@@ -22,7 +24,8 @@ function Integrations() {
   return (
     <div>
       <PageHeader title="Integrations"
-        desc={`What this deployment is connected to. ${real} of ${items.length} are live; stand-ins are labelled so nothing synthetic passes as real.`} />
+        desc={`What this deployment is connected to. ${real} of ${items.length} are live.`} />
+      {admin && <p className="-mt-3 mb-5"><Link href="/settings#connectors" className="text-link underline">Manage connectors</Link></p>}
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {items.map((i) => {
           const m = MODE[i.mode];
@@ -34,7 +37,7 @@ function Integrations() {
               </div>
               <h2 className="mt-3 font-semibold">{i.name}</h2>
               <p className="text-muted">{i.vendor}</p>
-              <p className="mt-2 text-xs text-faint">{m.hint}</p>
+              <p className="mt-2 text-xs text-faint">{i.name === "Language model" && i.mode === "off" ? "Triage uses rules; anything unclear goes to a person" : m.hint}</p>
             </li>
           );
         })}
@@ -43,4 +46,4 @@ function Integrations() {
   );
 }
 
-export default function Page() { return <Shell>{() => <Integrations />}</Shell>; }
+export default function Page() { return <Shell>{(s) => <Integrations admin={can(s, "admin")} />}</Shell>; }

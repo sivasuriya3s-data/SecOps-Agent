@@ -50,8 +50,8 @@ export function CommandPalette({ pages, open, setOpen }: { pages: Entry[]; open:
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Jump to">
-      <button aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
-      <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-2xl shadow-black/60" onKeyDown={onKey}>
+      <button aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
+      <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-float" onKeyDown={onKey}>
         <div className="flex items-center gap-3 border-b border-hairline px-4">
           <span className="text-faint"><Icon name="search" /></span>
           <label htmlFor="cmdk" className="sr-only">Jump to a page or incident</label>

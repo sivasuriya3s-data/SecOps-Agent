@@ -18,6 +18,8 @@ from .settings import Settings, get_settings
 
 log = logging.getLogger("secops.auth")
 ROLES = {"admin", "analyst", "approver", "auditor", "read-only"}
+# "ingest" can only post alerts. Keys never approve: an approval is a person's decision.
+KEY_SCOPES = {"ingest", "read-only", "analyst"}
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,11 @@ class Principal:
     sub: str
     tenant_id: UUID
     roles: frozenset[str]
+    name: str = ""  # for display only; audit rows use sub
+
+    @property
+    def is_key(self) -> bool:
+        return self.sub.startswith("apikey:")
 
 
 @lru_cache
@@ -80,7 +87,8 @@ def _api_key_principal(token: str) -> Principal:
         log.warning("api key rejected for tenant %s", tid)
         raise ApiError(401, "invalid_token", "Token rejected")
     _check_tenant(tid)
-    return Principal(f"apikey:{kid}", tid, frozenset(row[1]) & ROLES)  # type: ignore[index]
+    scopes = frozenset(row[1]) & (ROLES | {"ingest"})  # type: ignore[index]
+    return Principal(f"apikey:{kid}", tid, scopes, "API key")
 
 
 def current_principal(request: Request) -> Principal:
@@ -107,13 +115,25 @@ def current_principal(request: Request) -> Principal:
         raise ApiError(401, "invalid_token", "Token rejected") from e
     roles = frozenset(claims.get("roles", [])) & ROLES
     _check_tenant(tenant)
-    return Principal(claims["sub"], tenant, roles)
+    name = str(claims.get("name") or claims.get("preferred_username") or "")[:100]
+    return Principal(claims["sub"], tenant, roles, name)
 
 
 def require_role(*allowed: str) -> Callable[[Principal], Principal]:
     def dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.roles & set(allowed):
             raise ApiError(403, "forbidden", "Role not permitted")
+        return p
+
+    return dep
+
+
+def require_human(*allowed: str) -> Callable[[Principal], Principal]:
+    """Approvals and setup: the role, and a signed-in person rather than an API key."""
+
+    def dep(p: Annotated[Principal, Depends(require_role(*allowed))]) -> Principal:
+        if p.is_key:
+            raise ApiError(403, "forbidden", "This needs a signed-in person, not an API key")
         return p
 
     return dep

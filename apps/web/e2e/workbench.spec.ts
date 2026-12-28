@@ -1,5 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { a11y } from "./helpers";
+
+test.skip(!!process.env.PROD_URL, "demo stack only");
 
 async function login(page: Page, user: string) {
   await page.goto("/login");
@@ -12,12 +14,7 @@ async function login(page: Page, user: string) {
 async function incidents(page: Page) {
   await page.getByRole("link", { name: "Incidents", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Incidents", exact: true })).toBeVisible();
-}
-
-async function a11y(page: Page) {
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(bad.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  await page.getByRole("button", { name: /^All/ }).click(); // the queue opens on open work only
 }
 
 test("bad password shows an error and stays on login", async ({ page }) => {
@@ -35,7 +32,7 @@ test("unauthenticated visit redirects to login", async ({ page }) => {
 
 test("overview shows live metrics and the work that needs a human", async ({ page }) => {
   await login(page, "analyst");
-  await expect(page.getByText("Containment actions")).toBeVisible();
+  await expect(page.getByText("Response actions")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval queue" })).toBeVisible();
   await a11y(page);
@@ -54,9 +51,28 @@ test("analyst runs an incident end to end", async ({ page }) => {
   await expect(page.getByRole("group", { name: /Blast radius graph/ })).toBeVisible();
   await expect(page.getByRole("group", { name: /Agent trace/ })).toBeVisible();
   await expect(page.getByRole("cell", { name: "isolate_host" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create ticket" })).toHaveCount(0); // closed: nothing left to do
+  await a11y(page);
+
+  await incidents(page);
+  await page.getByRole("link", { name: /Shadow copy deletion/ }).click();
   await page.getByRole("button", { name: "Create ticket" }).click();
   await expect(page.getByRole("status").filter({ hasText: /Created SEC-\d+/ })).toBeVisible();
+});
+
+test("analyst requests an action and policy decides", async ({ page }) => {
+  await login(page, "analyst");
+  await incidents(page);
+  await page.getByRole("link", { name: /Domain discovery from vpn-gw/ }).click();
+  await page.getByRole("button", { name: "Request action" }).click();
+  const dlg = page.getByRole("dialog", { name: "Request a response action" });
+  await dlg.getByLabel("Action").selectOption("block_domain");
+  await dlg.getByLabel("Target").fill("c2.evil.example");
+  await dlg.getByLabel("Reason").fill("seen in proxy logs");
   await a11y(page);
+  await dlg.getByRole("button", { name: "Request action" }).click();
+  await expect(page.getByText("Block domain is done.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /block_domain.*c2.evil.example/ })).toContainText("executed");
 });
 
 test("command palette jumps to an incident and shows its reasoning path", async ({ page }) => {
