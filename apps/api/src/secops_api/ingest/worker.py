@@ -235,13 +235,17 @@ def open_case(
 ) -> tuple[UUID, bool]:
     """alert -> case (new, or merged into an open one) -> triage -> proposed actions.
     Safe to run twice for one alert: redelivery finds the case and finishes what is missing.
-    Returns (case, whether this call opened it)."""
+    Returns (case, whether this call opened it).
+
+    All of it happens in one transaction that holds the host's lock, so alerts about one host are
+    decided one after another. A later alert is judged together with the evidence already gathered,
+    and a verdict reached on less evidence can never overwrite one reached on more.
+    shortcut: a slow model call holds that host's lock and one database connection while it runs;
+    shard the queue by host if one noisy host ever delays the others."""
     gw = gw or make_gateway()
     ext = str(alert.get("external_id") or alert.get("wazuh_id"))
     with tenant_session(tid, engine) as s:
-        # Alerts are handled in parallel; the ones about one host take turns, so two at once
-        # become one case. A resent alert names the same host, so it waits here too.
-        key = f"{tid}:{alert.get('host') or ext}"
+        key = f"{tid}:{alert.get('host') or ext}"  # a resent alert names the same host, so it waits too
         s.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
         cfg = s.execute(text("SELECT config FROM tenants WHERE id=:i"), {"i": tid}).scalar() or {}
         dup = s.execute(
@@ -276,19 +280,27 @@ def open_case(
         if "monthly_llm_budget_usd" in cfg:
             gw.budgets[str(tid)] = float(cfg["monthly_llm_budget_usd"])
 
-    alert = {**full[0], "severity": full[1]}
-    v, cost = judge(gw, tid, cid, alert)
-    backend = type(gw.backend).__name__
-    with tenant_session(tid, engine) as s:
-        if merged:
-            old = s.execute(
-                text("SELECT verdict->>'verdict' FROM cases WHERE id=:i FOR UPDATE"), {"i": cid}
+        alert = {**full[0], "severity": full[1]}
+        old = (
+            s.execute(
+                text("SELECT verdict->>'verdict' FROM cases WHERE id=:i"), {"i": cid}
             ).scalar()
-            if RANK[v.verdict] >= RANK.get(old or "", -1):  # more evidence never lowers a verdict
-                _store(s, tid, cid, v, cost, backend)
-            verdict = max(v.verdict, old or v.verdict, key=RANK.__getitem__)
+            if merged
+            else None
+        )
+        if old == "true_positive":
+            verdict = old  # a confirmed threat stays confirmed; another opinion would cost and change nothing
         else:
-            verdict = _apply(s, tid, cid, v, cost, backend)
+            v, cost = judge(gw, tid, cid, alert)
+            backend = type(gw.backend).__name__
+            if merged:
+                if RANK[v.verdict] >= RANK.get(
+                    old or "", -1
+                ):  # more evidence never lowers a verdict
+                    _store(s, tid, cid, v, cost, backend)
+                verdict = max(v.verdict, old or v.verdict, key=RANK.__getitem__)
+            else:
+                verdict = _apply(s, tid, cid, v, cost, backend)
         # Per-tenant flag `auto_propose` (default on). The agent only proposes; OPA decides.
         if verdict != "false_positive" and orch is not None and cfg.get("auto_propose", True):
             _propose(s, tid, cid, verdict, alert, orch)

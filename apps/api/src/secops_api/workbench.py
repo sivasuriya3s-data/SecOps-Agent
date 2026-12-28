@@ -144,6 +144,12 @@ def approve(
     p: Approver,
 ) -> dict[str, str]:
     tag_tenant(str(p.tenant_id))
+    if (
+        "approver" not in p.roles
+    ):  # the policy counts only approvers; refuse before recording anything
+        raise ApiError(
+            403, "approver_required", "Only someone with the Approver role can approve an action"
+        )
     st = request.app.state
     with tenant_session(p.tenant_id) as s:
         row = s.execute(

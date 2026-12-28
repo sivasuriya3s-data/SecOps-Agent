@@ -140,6 +140,7 @@ function Incident({ s }: { s: Session }) {
   const collected = d.evidence.filter((e) => e.event === "collected");
   const verified = d.evidence.some((e) => e.event === "verified");
   const approver = can(s, "admin", "approver");
+  const canApprove = can(s, "approver");
   const sla = until(d.case.sla_due);
 
   return (
@@ -203,7 +204,7 @@ function Incident({ s }: { s: Session }) {
                       <td className="whitespace-nowrap text-right">
                         {approver && a.status === "pending_approval" && (
                           <span className="inline-flex gap-2">
-                            <Button variant="primary" disabled={!!busy} onClick={() => act(a.id, `/api/v1/approvals/${a.id}/approve`, (r) => r.status === "executed" ? `Approved and executed ${a.type}.` : `Not approved: ${r.reasons ?? r.status}`)}>Approve</Button>
+                            {canApprove && <Button variant="primary" disabled={!!busy} onClick={() => act(a.id, `/api/v1/approvals/${a.id}/approve`, (r) => r.status === "executed" ? `Approved and executed ${a.type}.` : `Not approved: ${r.reasons ?? r.status}`)}>Approve</Button>}
                             <Button variant="danger" disabled={!!busy} onClick={() => act(a.id, `/api/v1/approvals/${a.id}/reject`, () => `Rejected ${a.type}.`)}>Reject</Button>
                           </span>
                         )}

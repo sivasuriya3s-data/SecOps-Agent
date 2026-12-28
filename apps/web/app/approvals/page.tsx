@@ -15,7 +15,8 @@ function Inbox({ s }: { s: Session }) {
   const [busy, setBusy] = useState("");
   const load = useCallback(() => api<Approval[]>("/api/v1/approvals").then(setItems).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
-  const approver = can(s, "admin", "approver");
+  const canApprove = can(s, "approver");
+  const canReject = can(s, "admin", "approver");
 
   async function decide(a: Approval, how: "approve" | "reject") {
     setErr(""); setBusy(a.id);
@@ -51,10 +52,13 @@ function Inbox({ s }: { s: Session }) {
                   {i.reason && <p className="mt-1">“{i.reason}”</p>}
                   {i.case_id && <Link href={`/incidents/${i.case_id}`} className="mt-2 inline-flex items-center gap-1 text-sm text-link hover:underline">View incident <Icon name="arrow" className="h-3.5 w-3.5" /></Link>}
                 </div>
-                {approver ? (
-                  <div className="flex shrink-0 gap-2">
-                    <Button variant="danger" disabled={!!busy} onClick={() => decide(i, "reject")}>Reject</Button>
-                    <Button variant="primary" disabled={!!busy} onClick={() => decide(i, "approve")}>Approve {human(i.type)}</Button>
+                {canReject ? (
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <div className="flex gap-2">
+                      <Button variant="danger" disabled={!!busy} onClick={() => decide(i, "reject")}>Reject</Button>
+                      {canApprove && <Button variant="primary" disabled={!!busy} onClick={() => decide(i, "approve")}>Approve {human(i.type)}</Button>}
+                    </div>
+                    {!canApprove && <p className="max-w-56 text-right text-xs text-muted">Only an approver can approve this. Give someone the Approver role under Team.</p>}
                   </div>
                 ) : <p className="shrink-0 text-muted">Only an approver can approve this.</p>}
               </div>

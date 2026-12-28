@@ -29,6 +29,10 @@ const NAV: { group: string; items: Item[] }[] = [
   ] },
 ];
 
+const ROLE_LABEL: Record<string, string> = { admin: "Administrator", analyst: "Analyst", approver: "Approver", auditor: "Auditor", "read-only": "Viewer", "platform-admin": "Platform operator" };
+/** The identity provider adds its own roles (offline_access and the like); people see only ours. */
+const roleLabels = (roles: string[]) => Object.keys(ROLE_LABEL).filter((r) => roles.includes(r)).map((r) => ROLE_LABEL[r]).join(" · ");
+
 export function useSession(): Session | null {
   const router = useRouter();
   const [s, setS] = useState<Session | null>(null);
@@ -125,7 +129,7 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4"><Nav s={s} path={path} pending={pending} /></nav>
         <div className="border-t border-hairline p-4">
           <p className="truncate font-medium">{s.name || s.user}</p>
-          <p className="truncate text-xs text-faint">{s.roles.join(" · ")}</p>
+          <p className="text-xs text-faint">{roleLabels(s.roles)}</p>
           <button onClick={signOut} className="mt-3 inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
             <Icon name="logout" /> Sign out
           </button>
@@ -142,7 +146,7 @@ export function Shell({ children }: { children: (s: Session) => React.ReactNode 
             </div>
             <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4"><Nav s={s} path={path} pending={pending} onNavigate={() => setOpen(false)} /></nav>
             <div className="border-t border-hairline p-4">
-              <p className="font-medium">{s.user}</p>
+              <p className="font-medium">{s.name || s.user}</p>
               <button onClick={signOut} className="mt-2 inline-flex items-center gap-2 text-muted hover:text-ink"><Icon name="logout" /> Sign out</button>
             </div>
           </div>

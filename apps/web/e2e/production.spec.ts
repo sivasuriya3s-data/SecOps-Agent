@@ -1,50 +1,12 @@
 /** A new customer's first hour against a freshly installed production stack (deploy/production).
  *  Needs PROD_URL and ADMIN_LOGIN, the "user:temporary-password" that install.sh printed. */
-import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { a11y, noSidewaysScroll } from "./helpers";
+import { a11y, firstLogin, noSidewaysScroll } from "./helpers";
 
 const URL_ = process.env.PROD_URL ?? "";
 test.skip(!URL_, "PROD_URL is not set");
 test.describe.configure({ mode: "serial" });
 test.use({ baseURL: URL_, ignoreHTTPSErrors: true });
-
-function totp(secret: string): string {
-  const bits = [...secret.replace(/\s/g, "").toUpperCase()].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
-  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const t = Buffer.alloc(8);
-  t.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const h = createHmac("sha1", key).update(t).digest();
-  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
-
-async function firstLogin(page: Page, login: string) {
-  const [user, temp] = login.split(":");
-  await page.goto("/");
-  await page.getByRole("button", { name: "Continue to sign in" }).click();
-  await page.locator("#username").fill(user);
-  await page.locator("#password").fill(temp);
-  await page.locator("#kc-login").click();
-  const pw = page.locator("#password-new");
-  const manual = page.locator("#mode-manual");
-  const home = page.getByRole("heading", { name: "Security overview" });
-  for (let i = 0; i < 3; i++) { // new password and authenticator, in whichever order they are asked
-    await expect(pw.or(manual).or(home).first()).toBeVisible();
-    if (await home.isVisible()) return;
-    if (await pw.isVisible()) {
-      await pw.fill(`Correct-horse-${user}-9`);
-      await page.locator("#password-confirm").fill(`Correct-horse-${user}-9`);
-      await page.locator("input[type=submit], button[type=submit]").first().click();
-    } else {
-      await manual.click();
-      const secret = await page.locator("#kc-totp-secret-key").innerText();
-      await page.locator("#totp").fill(totp(secret));
-      await page.locator("#userLabel").fill("test");
-      await page.locator("#saveTOTPBtn").click();
-    }
-  }
-  await expect(home).toBeVisible();
-}
 
 let admin: Page;
 let approver: Page;
@@ -141,7 +103,6 @@ test("analyst works the case; nothing runs before a person approves", async () =
 
 test("admin invites an approver from the Team page", async () => {
   await admin.getByRole("link", { name: "Team" }).click();
-  await expect(admin.getByText("Nobody can approve response actions yet.")).toBeVisible();
   await admin.getByRole("button", { name: "Add person" }).click();
   const dlg = admin.getByRole("dialog", { name: "Add a person" });
   await dlg.getByLabel("First name").fill("Ravi");

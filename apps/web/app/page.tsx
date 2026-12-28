@@ -34,7 +34,7 @@ function Overview({ s }: { s: Session }) {
   if (err && !d) return <ErrorBox msg={err} />;
   if (!d) return <Loading what="overview" />;
   const { m, open, appr, feed } = d;
-  const decide = can(s, "admin", "approver") && m.pending_approvals > 0;
+  const decide = can(s, "approver") && m.pending_approvals > 0;
 
   return (
     <div className="space-y-5">
@@ -76,7 +76,7 @@ function Overview({ s }: { s: Session }) {
               {open.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                   <span className="w-20"><SevBadge sev={c.severity} /></span>
-                  <Link href={`/incidents/${c.id}`} className="min-w-40 flex-1 truncate font-medium hover:text-link hover:underline">{c.title}</Link>
+                  <Link href={`/incidents/${c.id}`} className="min-w-0 basis-full break-words font-medium hover:text-link hover:underline sm:flex-1 sm:basis-0">{c.title}</Link>
                   <span className="font-mono text-xs text-muted">{c.host}</span>
                   <StatusPill status={c.status} />
                   <span className="w-16 text-right text-xs text-faint">{ago(c.created_at)}</span>

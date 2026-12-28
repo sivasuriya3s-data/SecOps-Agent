@@ -391,3 +391,14 @@ def test_audit_page_shows_the_newest_entries(env: Any) -> None:
     assert len(page) == 200 and page[-1]["action"] == "newest"
     older = c.get(f"/api/v1/audit?before={page[0]['seq']}", headers=adm(tid)).json()
     assert older and older[-1]["hash"] == page[0]["prev_hash"]
+
+
+def test_an_administrator_without_the_approver_role_can_reject_but_not_approve(env: Any) -> None:
+    c, tid, _, aid, envm = env
+    boss = adm(tid)
+    r = c.post(f"/api/v1/approvals/{aid}/approve", headers=boss)
+    assert r.status_code == 403 and "Approver role" in r.json()["detail"]
+    with tenant_session(tid) as s:  # no approval was recorded
+        assert s.execute(text("SELECT count(*) FROM approvals")).scalar() == 0
+    assert c.post(f"/api/v1/approvals/{aid}/reject", headers=boss).status_code == 200
+    assert envm.rebooted == []

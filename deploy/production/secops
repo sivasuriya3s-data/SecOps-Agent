@@ -16,7 +16,7 @@ kc() {
   docker compose exec -T keycloak bash -c '
     set -e; K=/opt/keycloak/bin/kcadm.sh; C=/dev/shm/kc.$$; trap "rm -f $C" EXIT
     $K config credentials --config $C --server http://localhost:8080/auth --realm master \
-      --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null 2>&1
+      --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
     kcadm() { local a=$1; shift; $K "$a" --config $C "$@"; }
     '"$1" _ "${@:2}"
 }
@@ -31,7 +31,7 @@ add_user() {
   local pw; pw="$(openssl rand -hex 8)-$(openssl rand -hex 4)"
   kc '
     kcadm create users -r secops -s username="$2" -s email="$3" -s emailVerified=true -s enabled=true \
-      -s firstName="$2" -s lastName="-" -s "attributes.tenant_id=[\"$1\"]" \
+      -s firstName="$2" -s "attributes.tenant_id=[\"$1\"]" \
       -s "requiredActions=[\"CONFIGURE_TOTP\"]" >/dev/null
     kcadm set-password -r secops --username "$2" --new-password "$5" --temporary
     IFS=,; for r in $4; do kcadm add-roles -r secops --uusername "$2" --rolename "$r"; done

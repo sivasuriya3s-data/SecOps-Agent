@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, can, post } from "@/lib/api";
 import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/CaseWork";
-import { NOBODY, OneTime, PersonFields } from "@/components/People";
+import { NOBODY, OneTime, PersonFields, RolePicker } from "@/components/People";
 import { Badge, Button, Card, Empty, ErrorBox, FIELD, LiveTag, Loading, PageHeader, Stats, TableWrap, ago, usePoll } from "@/components/ui";
 
 type Tenant = { id: string; name: string; status: string; purge_after: string | null; open: number; alerts_30d: number; llm_usd_30d: number; assets: number; connectors: number; last: string | null; yours: boolean };
@@ -59,7 +59,7 @@ function Platform() {
   return (
     <div className="space-y-5">
       <PageHeader title="Platform" desc="Every customer on this server, and how the server itself is doing." actions={<><LiveTag at={at} />
-        <Button variant="primary" onClick={() => { setName(""); setPerson({ ...NOBODY, roles: ["admin"] }); setDlgErr(""); setAdding(true); }}>Add customer</Button></>} />
+        <Button variant="primary" onClick={() => { setName(""); setPerson({ ...NOBODY, roles: ["admin", "analyst", "approver"] }); setDlgErr(""); setAdding(true); }}>Add customer</Button></>} />
       <p role="status" aria-live="polite" className={msg && !secret ? "rounded-lg border border-ok/40 bg-ok/10 p-3 text-ok" : "sr-only"}>{msg}</p>
       {secret && <OneTime {...secret} onClose={() => setSecret(null)} />}
       {err && <ErrorBox msg={err} />}
@@ -140,9 +140,10 @@ function Platform() {
           <label className="block font-medium">Organisation<input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={`${FIELD} mt-1 w-full font-normal`} /></label>
           <h3 className="border-t border-hairline pt-4 font-medium">First administrator</h3>
           <PersonFields p={person} set={setPerson} />
+          <RolePicker value={person.roles} onChange={(roles) => setPerson({ ...person, roles })} />
           <p className="text-xs text-muted">They add the rest of their team. New customers approve every action by hand until they change it.</p>
           {dlgErr && <ErrorBox msg={dlgErr} />}
-          <div className="flex justify-end"><Button variant="primary" type="submit" disabled={!!busy}>{busy ? "Adding…" : "Add customer"}</Button></div>
+          <div className="flex justify-end"><Button variant="primary" type="submit" disabled={!!busy || !person.roles.length}>{busy ? "Adding…" : "Add customer"}</Button></div>
         </form>
       </Dialog>
       <Dialog title={change ? `${VERB[change.to][0]} ${change.t.name}` : ""} open={!!change} onClose={() => setChange(null)}>

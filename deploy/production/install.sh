@@ -68,7 +68,7 @@ docker compose up -d --wait --wait-timeout 600 || { docker compose ps; die "Some
 if [ ! -f backups/.installed ]; then
   tid=$(./secops tenant-id "$ORG" || true)
   [ -n "$tid" ] || tid=$(./secops add-tenant "$ORG")
-  ./secops add-user "$tid" "$ADMIN_USER" "$ADMIN_EMAIL" admin,analyst,platform-admin
+  ./secops add-user "$tid" "$ADMIN_USER" "$ADMIN_EMAIL" admin,analyst,approver,platform-admin
   touch backups/.installed
 fi
 echo

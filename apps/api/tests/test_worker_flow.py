@@ -1,6 +1,8 @@
 """The live path: alert in, case out, and the right thing done about it exactly once."""
 
 import json
+import threading
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -220,3 +222,69 @@ def test_maintenance_and_purge_remove_only_what_is_due(tenant: Any, pg_urls: Any
         left = c.execute(text("SELECT count(*) FROM audit_log WHERE tenant_id=:t"), {"t": gone})
         assert left.scalar() == 0
         assert c.execute(text("SELECT 1 FROM tenants WHERE id=:t"), {"t": keep}).scalar() == 1
+
+
+class Gate:
+    """A model that answers by content, and can be held halfway through an answer."""
+
+    def __init__(self) -> None:
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def complete(self, model: str, messages: list[dict[str, str]]) -> Completion:
+        bad = "mimikatz" in messages[1]["content"]
+        if not bad:
+            self.entered.set()
+            self.release.wait(30)
+        v = "true_positive" if bad else "false_positive"
+        body = {"verdict": v, "confidence": 0.95, "reasons": ["by content"], "evidence": []}
+        return Completion(json.dumps(body), 0.0)
+
+
+def test_an_alert_that_arrives_mid_triage_is_never_hidden_in_a_closing_case(
+    wb: Any,  # noqa: F811
+    pg_urls: Any,
+) -> None:
+    """Two alerts on one host, the second a credential dump, while the first is still being judged
+    harmless. The case that holds the dump must never end up closed as a false positive."""
+    c, tid, *_ = wb
+    configure(pg_urls, tid, correlation_minutes=30)
+    gate = Gate()
+    quiet = case_alert(tid, severity=2, host="race-1", events=["odd but harmless"], external_id="q")
+    bad = case_alert(tid, severity=2, host="race-1", events=BAD, external_id="b")
+    first = threading.Thread(target=w.open_case, args=(None, tid, quiet, None, LLMGateway(gate)))
+    first.start()
+    assert gate.entered.wait(30)  # the first alert is now with the model
+    second = threading.Thread(target=w.open_case, args=(None, tid, bad, None, LLMGateway(Gate())))
+    second.start()
+    time.sleep(1.5)  # long enough for the second to finish, if nothing makes it wait
+    gate.release.set()
+    first.join(30)
+    second.join(30)
+    with tenant_session(tid) as s:
+        rows = s.execute(
+            text(
+                "SELECT status, verdict->>'verdict', alert::text LIKE '%mimikatz%' "
+                "FROM cases WHERE host='race-1'"
+            )
+        ).all()
+    threat = [(st, v) for st, v, has in rows if has]
+    assert threat and all(v == "true_positive" and st != "closed" for st, v in threat), rows
+
+
+def test_more_alerts_on_a_confirmed_threat_do_not_pay_for_another_opinion(
+    wb: Any,  # noqa: F811
+    pg_urls: Any,
+) -> None:
+    c, tid, *_ = wb
+    configure(pg_urls, tid, correlation_minutes=30)
+    m = Model("true_positive")
+    gw = LLMGateway(m)
+    cid, _ = w.open_case(None, tid, case_alert(tid, host="burst-1", external_id="1"), None, gw)
+    spent = m.calls
+    for i in range(2, 6):
+        same, opened = w.open_case(
+            None, tid, case_alert(tid, host="burst-1", external_id=str(i)), None, gw
+        )
+        assert same == cid and not opened
+    assert m.calls == spent  # the verdict stands, so no further model calls
+    assert row(tid, cid, "alert_count")[0] == 5
